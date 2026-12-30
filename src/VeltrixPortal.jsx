@@ -1,0 +1,3186 @@
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import {
+  LayoutDashboard, MapPin, Receipt, BookOpen, Truck, Navigation,
+  Menu, X, Bell, LogOut, LogIn, Search, Plus, Download,
+  Printer, Sparkles, RefreshCw, TrendingUp, IndianRupee,
+  Wallet, AlertCircle, CheckCircle2, Pencil, Trash2, Lock,
+  QrCode, Landmark, MessageSquarePlus, Wand2, Wrench,
+  ArrowRight, ExternalLink, Locate, Clock, ChevronRight,
+  BadgeCheck, Mail, Eye, EyeOff, PanelLeftClose, PanelLeftOpen,
+  Sun, Moon, Command, Copy, Check, Table as TableIcon, LayoutGrid,
+  ShieldCheck, Scale, User, Users, FileText, RotateCcw, Radio,
+  Fuel, Activity, Award, ChevronDown, ChevronUp
+} from 'lucide-react';
+import {
+  ResponsiveContainer, Bar, XAxis, YAxis, Tooltip,
+  CartesianGrid, ComposedChart, Line, PieChart, Pie, Cell
+} from 'recharts';
+
+// ============================================================================
+// 1. CONSTANTS, FORMATTING & SEED DATA (veltrix_portal_state_v3)
+// ============================================================================
+const UNIFIED_STORAGE_KEY = 'veltrix_portal_state_v3';
+const DEFAULT_PIN = '9973';
+const CHART_COLORS = ['#0B193C', '#059669', '#D97706', '#2563EB', '#7C3AED', '#E11D48', '#0891B2'];
+
+const inr = (n) => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN');
+
+const formatDateShort = (d) => {
+  if (!d) return '';
+  const p = String(d).split('-');
+  return p.length === 3 ? `${p[2].slice(0, 2)}/${p[1]}/${p[0].slice(-2)}` : d;
+};
+
+const getMonthKey = (d) => (d && d.length >= 7 ? d.slice(0, 7) : '2026-12');
+
+const getMonthLabel = (mk) => {
+  const [y, m] = String(mk).split('-').map(Number);
+  return new Date(y, (m || 1) - 1, 1).toLocaleString('en-IN', { month: 'short', year: 'numeric' });
+};
+
+const formatTimeNow = () => {
+  const now = new Date();
+  return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+};
+
+const getDaysUntil = (expiry) => {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const exp = new Date(expiry);
+  exp.setHours(0, 0, 0, 0);
+  return Math.round((exp - today) / 86400000);
+};
+
+const formatDuration = (sec) => {
+  const s = Math.max(0, Math.floor(sec || 0));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = s % 60;
+  return h > 0 ? `${h}h ${m}m ${r}s` : m > 0 ? `${m}m ${r}s` : `${r}s`;
+};
+
+const extractCoordsFromUrl = (url) => {
+  if (!url) return null;
+  const decoded = (() => {
+    try { return decodeURIComponent(url); } catch { return url; }
+  })();
+  const m = decoded.match(/(-?\d{1,2}\.\d+)[,\s]+(-?\d{1,3}\.\d+)/);
+  if (!m) return null;
+  const lat = parseFloat(m[1]);
+  const lng = parseFloat(m[2]);
+  if (lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) return { lat, lng };
+  return null;
+};
+
+const getTripTotalExp = (t) => (t.expenses || []).reduce((s, e) => s + (Number(e.amount) || 0), 0);
+const getTripTotalPaid = (t) =>
+  (Number(t.advancePayment) || 0) + (t.payments || []).reduce((s, p) => s + (Number(p.amount) || 0), 0);
+const getTripPending = (t) =>
+  t.paymentReceived ? 0 : Math.max(0, (Number(t.totalFare) || 0) - getTripTotalPaid(t));
+
+const downloadCSV = (filename, headers, rows) => {
+  const csv = [
+    headers.join(','),
+    ...rows.map((r) => r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','))
+  ].join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+};
+
+const INITIAL_USERS = [
+  {
+    id: 'U-ADMIN',
+    name: 'Gautam Kumar',
+    email: 'admin@veltrixgroup.in',
+    password: 'admin',
+    role: 'admin',
+    phone: '+91 98261 00412',
+    designation: 'Managing Director',
+    avatarInitials: 'GK',
+    active: true
+  },
+  {
+    id: 'U-STAFF',
+    name: 'Ramesh Munshi',
+    email: 'staff@veltrixgroup.in',
+    password: 'staff',
+    role: 'staff',
+    phone: '+91 94252 88104',
+    designation: 'Field Munshi',
+    avatarInitials: 'RM',
+    active: true
+  }
+];
+
+const INITIAL_STATE = {
+  pin: DEFAULT_PIN,
+  themeDark: false,
+  role: 'admin',
+  activeUserId: 'U-ADMIN',
+  users: INITIAL_USERS,
+  banks: [
+    { id: 'B-1', name: 'Bandhan Bank', accountNo: '50100123455795', last4: '5795', balance: 485000 },
+    { id: 'B-2', name: 'HDFC Bank', accountNo: '50200089412210', last4: '2210', balance: 215000 }
+  ],
+  fleet: [
+    { id: 'F-1', plate: 'CG13BC0148', model: 'ASHOK LEYLAND 4220 | MULTI-AXLE', driver: 'Rajesh Verma', status: 'on-trip' },
+    { id: 'F-2', plate: 'CG12AT8821', model: 'TATA PRIMA 4028.S | TIPPER', driver: 'Amit Patel', status: 'active' },
+    { id: 'F-3', plate: 'CG10BG4419', model: 'BHARATBENZ 3523R | COAL HAULER', driver: 'Suresh Yadav', status: 'on-trip' },
+    { id: 'F-4', plate: 'JH02AK9012', model: 'TATA SIGNA 4825.TK', driver: 'Manoj Tiwari', status: 'maintenance' }
+  ],
+  drivers: [
+    { id: 'D-1', name: 'Rajesh Verma', phone: '+91 98261 11220', plate: 'CG13BC0148', status: 'on-trip', baseSalary: 18000 },
+    { id: 'D-2', name: 'Amit Patel', phone: '+91 94255 77889', plate: 'CG12AT8821', status: 'available', baseSalary: 18500 },
+    { id: 'D-3', name: 'Suresh Yadav', phone: '+91 98261 33445', plate: 'CG10BG4419', status: 'on-trip', baseSalary: 17500 },
+    { id: 'D-4', name: 'Manoj Tiwari', phone: '+91 97550 61209', plate: 'JH02AK9012', status: 'on-leave', baseSalary: 17000 }
+  ],
+  docs: [
+    { id: 'DOC-1', plate: 'CG13BC0148', type: 'National Permit', number: 'NP-CG-2026-881', expiry: '2027-08-15' },
+    { id: 'DOC-2', plate: 'CG13BC0148', type: 'RC (Registration)', number: 'RC-CG13-0148', expiry: '2031-04-10' },
+    { id: 'DOC-3', plate: 'CG12AT8821', type: 'Insurance', number: 'INS-2026-4410', expiry: '2027-01-12' },
+    { id: 'DOC-4', plate: 'CG10BG4419', type: 'Fitness Certificate', number: 'FIT-CG10-4419', expiry: '2027-06-20' },
+    { id: 'DOC-5', plate: 'JH02AK9012', type: 'PUC Certificate', number: 'PUC-JH-9012', expiry: '2026-12-20' },
+    { id: 'DOC-6', plate: 'JH02AK9012', type: 'National Permit', number: 'NP-JH-9012', expiry: '2027-05-05' }
+  ],
+  trips: [
+    {
+      id: 'DEC2601', date: '2026-12-28', plate: 'CG13BC0148', status: 'ongoing', client: 'BALCO',
+      challanNo: '2251', material: 'COAL', origin: 'JAMPALI', destination: 'BALCO',
+      ratePerTon: 770, loadQty: 32, totalFare: 24640, advancePayment: 10000, days: 1,
+      paymentReceived: false, distance: 218, fuelLitres: 56, idleHours: 1.2,
+      payments: [],
+      expenses: [
+        { id: 'E-101', category: 'Diesel Expense', amount: 4800 },
+        { id: 'E-102', category: 'Toll', amount: 1050 },
+        { id: 'E-103', category: 'Food', amount: 550 }
+      ]
+    },
+    {
+      id: 'DEC2602', date: '2026-12-25', plate: 'CG12AT8821', status: 'completed', client: 'JINDAL POWER',
+      challanNo: '2248', material: 'COAL', origin: 'DIPKA', destination: 'RAIGARH',
+      ratePerTon: 805, loadQty: 40, totalFare: 32200, advancePayment: 15000, days: 2,
+      paymentReceived: true, distance: 312, fuelLitres: 78, idleHours: 0.8,
+      payments: [{ date: '2026-12-27', amount: 17200, note: 'NEFT Final' }],
+      expenses: [
+        { id: 'E-201', category: 'Diesel Expense', amount: 6900 },
+        { id: 'E-202', category: 'Munshi Fee', amount: 600 },
+        { id: 'E-203', category: 'Toll', amount: 1200 }
+      ]
+    },
+    {
+      id: 'DEC2603', date: '2026-12-29', plate: 'CG10AW4412', status: 'ongoing', client: 'NTPC',
+      challanNo: '2256', material: 'COAL', origin: 'GEVRA', destination: 'KORBA',
+      ratePerTon: 760, loadQty: 36, totalFare: 27360, advancePayment: 12000, days: 1,
+      paymentReceived: false, distance: 195, fuelLitres: 51, idleHours: 1.4,
+      payments: [],
+      expenses: [
+        { id: 'E-301', category: 'Diesel Expense', amount: 4600 },
+        { id: 'E-302', category: 'Driver', amount: 1400 }
+      ]
+    },
+    {
+      id: 'DEC2604', date: '2026-12-18', plate: 'CG13BC0148', status: 'completed', client: 'BALCO',
+      challanNo: '2234', material: 'COAL', origin: 'JAMPALI', destination: 'BALCO',
+      ratePerTon: 770, loadQty: 34, totalFare: 26180, advancePayment: 12000, days: 1,
+      paymentReceived: true, distance: 220, fuelLitres: 55, idleHours: 0.9,
+      payments: [{ date: '2026-12-20', amount: 14180, note: 'RTGS Settled' }],
+      expenses: [
+        { id: 'E-401', category: 'Diesel Expense', amount: 4950 },
+        { id: 'E-402', category: 'Toll', amount: 1050 }
+      ]
+    },
+    {
+      id: 'NOV2601', date: '2026-11-24', plate: 'JH02BK7710', status: 'completed', client: 'PRTPL',
+      challanNo: '2194', material: 'FLY ASH', origin: 'DIPKA', destination: 'KORBA',
+      ratePerTon: 810, loadQty: 34, totalFare: 27540, advancePayment: 12000, days: 1,
+      paymentReceived: false, distance: 265, fuelLitres: 68, idleHours: 1.8,
+      payments: [],
+      expenses: [
+        { id: 'E-501', category: 'Diesel Expense', amount: 5800 },
+        { id: 'E-502', category: 'Driver', amount: 1500 },
+        { id: 'E-503', category: 'Commission', amount: 900 }
+      ]
+    },
+    {
+      id: 'NOV2602', date: '2026-11-16', plate: 'CG12AT8821', status: 'completed', client: 'JINDAL POWER',
+      challanNo: '2180', material: 'COAL', origin: 'GEVRA', destination: 'RAIGARH',
+      ratePerTon: 820, loadQty: 38, totalFare: 31160, advancePayment: 15000, days: 2,
+      paymentReceived: true, distance: 308, fuelLitres: 76, idleHours: 0.7,
+      payments: [{ date: '2026-11-19', amount: 16160, note: 'IMPS Final' }],
+      expenses: [
+        { id: 'E-601', category: 'Diesel Expense', amount: 6500 },
+        { id: 'E-602', category: 'Toll', amount: 1200 },
+        { id: 'E-603', category: 'Food', amount: 600 }
+      ]
+    }
+  ],
+  ledger: [
+    { id: 'L-101', date: '2026-12-29', time: '08:40', tripId: 'DEC2603', vehicle: 'CG10AW4412', type: 'income', category: 'ADVANCE', desc: 'NTPC Dispatch Advance', amount: 12000, paidBy: 'Company', bankId: 'B-2', source: 'Trip' },
+    { id: 'E-301', date: '2026-12-29', time: '09:55', tripId: 'DEC2603', vehicle: 'CG10AW4412', type: 'expense', category: 'DIESEL EXPENSE', desc: 'IOCL Gevra Highway Pump', amount: 4600, paidBy: 'Company', bankId: 'B-1', source: 'SMS' },
+    { id: 'E-302', date: '2026-12-29', time: '11:20', tripId: 'DEC2603', vehicle: 'CG10AW4412', type: 'expense', category: 'DRIVER', desc: 'Driver Trip Bhatta', amount: 1400, paidBy: 'Anand', bankId: '', source: 'LedgerBook' },
+    { id: 'MNT-1', date: '2026-12-29', time: '16:10', tripId: '', vehicle: 'JH02BK7710', type: 'expense', category: 'MAINTENANCE', desc: 'Brake / Suspension — Front lining & drum service', amount: 8400, paidBy: 'Company', bankId: 'B-1', source: 'Maintenance' },
+    { id: 'L-102', date: '2026-12-28', time: '09:15', tripId: 'DEC2601', vehicle: 'CG13BC0148', type: 'income', category: 'ADVANCE', desc: 'BALCO Freight Advance', amount: 10000, paidBy: 'Company', bankId: 'B-2', source: 'Trip' },
+    { id: 'E-101', date: '2026-12-28', time: '10:42', tripId: 'DEC2601', vehicle: 'CG13BC0148', type: 'expense', category: 'DIESEL EXPENSE', desc: 'HP Fuel Station Highway', amount: 4800, paidBy: 'Company', bankId: 'B-1', source: 'SMS' },
+    { id: 'E-102', date: '2026-12-28', time: '13:08', tripId: 'DEC2601', vehicle: 'CG13BC0148', type: 'expense', category: 'TOLL', desc: 'FASTag Korba Plaza', amount: 1050, paidBy: 'Anand', bankId: '', source: 'Manual' },
+    { id: 'E-103', date: '2026-12-28', time: '14:25', tripId: 'DEC2601', vehicle: 'CG13BC0148', type: 'expense', category: 'FOOD', desc: 'Driver Meals & Dhaba', amount: 550, paidBy: 'Gautam', bankId: '', source: 'LedgerBook' },
+    { id: 'L-103', date: '2026-12-27', time: '17:30', tripId: 'DEC2602', vehicle: 'CG12AT8821', type: 'income', category: 'TRIP FARE', desc: 'Jindal Power Final Settlement', amount: 17200, paidBy: 'Company', bankId: 'B-1', source: 'Trip' },
+    { id: 'E-201', date: '2026-12-25', time: '10:12', tripId: 'DEC2602', vehicle: 'CG12AT8821', type: 'expense', category: 'DIESEL EXPENSE', desc: 'BPCL Dipka Fuel', amount: 6900, paidBy: 'Company', bankId: 'B-1', source: 'Trip' },
+    { id: 'E-202', date: '2026-12-25', time: '12:05', tripId: 'DEC2602', vehicle: 'CG12AT8821', type: 'expense', category: 'MUNSHI FEE', desc: 'Loading Point Munshi', amount: 600, paidBy: 'Gautam', bankId: '', source: 'LedgerBook' },
+    { id: 'E-203', date: '2026-12-25', time: '15:18', tripId: 'DEC2602', vehicle: 'CG12AT8821', type: 'expense', category: 'TOLL', desc: 'Raigarh Highway Toll', amount: 1200, paidBy: 'Company', bankId: 'B-2', source: 'Trip' },
+    { id: 'MNT-2', date: '2026-12-21', time: '11:45', tripId: '', vehicle: 'CG12AT8821', type: 'expense', category: 'MAINTENANCE', desc: 'Oil & Filter Change — 40k km service', amount: 5200, paidBy: 'Company', bankId: 'B-1', source: 'Maintenance' },
+    { id: 'E-501', date: '2026-11-24', time: '09:30', tripId: 'NOV2601', vehicle: 'JH02BK7710', type: 'expense', category: 'DIESEL EXPENSE', desc: 'IOCL Dipka Diesel', amount: 5800, paidBy: 'Company', bankId: 'B-1', source: 'Trip' },
+    { id: 'MNT-3', date: '2026-11-18', time: '14:00', tripId: '', vehicle: 'CG10AW4412', type: 'expense', category: 'MAINTENANCE', desc: 'Tyre / Puncture — Rear axle retread', amount: 4100, paidBy: 'Anand', bankId: '', source: 'Maintenance' }
+  ],
+  maintLogs: [
+    { id: 'MNT-1', plate: 'JH02AK9012', type: 'Brake / Suspension', date: '2026-12-29', cost: 8400, notes: 'Front lining & drum service' },
+    { id: 'MNT-2', plate: 'CG12AT8821', type: 'Oil & Filter Change', date: '2026-12-21', cost: 5200, notes: '40k km preventive service' },
+    { id: 'MNT-3', plate: 'CG10BG4419', type: 'Tyre / Puncture', date: '2026-11-18', cost: 4100, notes: 'Rear axle retread' }
+  ],
+  driverPayouts: [
+    {
+      id: 'DP-101', driverId: 'D-1', driverName: 'Rajesh Verma', plate: 'CG13BC0148',
+      type: 'Advance Paid', date: '2026-12-10', time: '09:30', month: '2026-12', tripId: 'DEC2601',
+      grossAmount: 5000, advanceRecovery: 0, deductions: [], netAmount: 5000,
+      paidBy: 'Company', bankId: 'B-1', status: 'Paid', note: 'Mid-month family advance'
+    },
+    {
+      id: 'DP-102', driverId: 'D-1', driverName: 'Rajesh Verma', plate: 'CG13BC0148',
+      type: 'Trip Payment', date: '2026-12-28', time: '14:15', month: '2026-12', tripId: 'DEC2601',
+      grossAmount: 2200, advanceRecovery: 0, deductions: [{ note: 'Weighbridge Slip', amount: 200 }], netAmount: 2000,
+      paidBy: 'Anand', bankId: '', status: 'Paid', note: 'Jampali → Balco Trip Bhatta'
+    },
+    {
+      id: 'DP-103', driverId: 'D-2', driverName: 'Amit Patel', plate: 'CG12AT8821',
+      type: 'Monthly Salary', date: '2026-12-30', time: '11:00', month: '2026-12', tripId: '',
+      grossAmount: 18500, advanceRecovery: 2000, deductions: [{ note: 'Diesel Shortage', amount: 500 }], netAmount: 16000,
+      paidBy: 'Company', bankId: 'B-1', status: 'Paid', note: 'Dec 2026 Salary Settlement'
+    },
+    {
+      id: 'DP-104', driverId: 'D-3', driverName: 'Suresh Yadav', plate: 'CG10BG4419',
+      type: 'Advance Paid', date: '2026-12-15', time: '10:20', month: '2026-12', tripId: 'DEC2603',
+      grossAmount: 4000, advanceRecovery: 0, deductions: [], netAmount: 4000,
+      paidBy: 'Gautam', bankId: '', status: 'Paid', note: 'Route cash advance'
+    },
+    {
+      id: 'DP-105', driverId: 'D-3', driverName: 'Suresh Yadav', plate: 'CG10BG4419',
+      type: 'Trip Payment', date: '2026-12-29', time: '16:40', month: '2026-12', tripId: 'DEC2603',
+      grossAmount: 1800, advanceRecovery: 0, deductions: [], netAmount: 1800,
+      paidBy: 'Company', bankId: 'B-2', status: 'Pending', note: 'Gevra → Korba Trip Bhatta'
+    },
+    {
+      id: 'DP-106', driverId: 'D-4', driverName: 'Manoj Tiwari', plate: 'JH02AK9012',
+      type: 'Monthly Salary', date: '2026-11-30', time: '17:05', month: '2026-11', tripId: '',
+      grossAmount: 17000, advanceRecovery: 1500, deductions: [{ note: 'Challan Penalty', amount: 500 }], netAmount: 15000,
+      paidBy: 'Company', bankId: 'B-1', status: 'Paid', note: 'Nov 2026 Salary Settlement'
+    }
+  ],
+  gpsData: {
+    CG13BC0148: {
+      lat: 22.3595, lng: 82.7501, url: 'https://www.google.com/maps?q=22.3595,82.7501',
+      state: 'moving', moveSec: 5420, idleSec: 640,
+      logs: [
+        { type: 'moving', start: '08:15', end: '10:30', duration: '2h 15m' },
+        { type: 'idle', start: '10:30', end: '10:42', duration: '12m' }
+      ]
+    },
+    CG12AT8821: {
+      lat: 21.8974, lng: 83.3950, url: 'https://www.google.com/maps?q=21.8974,83.3950',
+      state: 'idle', moveSec: 2100, idleSec: 1850,
+      logs: [{ type: 'idle', start: '11:00', end: '11:30', duration: '30m' }]
+    },
+    CG10AW4412: {
+      lat: 22.3380, lng: 82.5890, url: 'https://www.google.com/maps?q=22.3380,82.5890',
+      state: 'moving', moveSec: 3840, idleSec: 420,
+      logs: [{ type: 'moving', start: '09:05', end: '10:09', duration: '1h 4m' }]
+    },
+    JH02BK7710: {
+      lat: 21.2514, lng: 81.6296, url: 'https://www.google.com/maps?q=21.2514,81.6296',
+      state: 'idle', moveSec: 0, idleSec: 4200,
+      logs: [{ type: 'idle', start: '08:00', end: '09:10', duration: '1h 10m' }]
+    }
+  }
+};
+
+const loadUnifiedState = () => {
+  try {
+    const raw = localStorage.getItem(UNIFIED_STORAGE_KEY);
+    if (!raw) return INITIAL_STATE;
+    const parsed = JSON.parse(raw);
+    const mergedDrivers = (Array.isArray(parsed.drivers) && parsed.drivers.length ? parsed.drivers : INITIAL_STATE.drivers).map((d, idx) => ({
+      ...d,
+      baseSalary: Number(d.baseSalary) || INITIAL_STATE.drivers[idx]?.baseSalary || 17500
+    }));
+    return {
+      ...INITIAL_STATE,
+      ...parsed,
+      drivers: mergedDrivers,
+      driverPayouts: Array.isArray(parsed.driverPayouts) ? parsed.driverPayouts : INITIAL_STATE.driverPayouts,
+      users: Array.isArray(parsed.users) && parsed.users.length ? parsed.users : INITIAL_USERS,
+      activeUserId: parsed.activeUserId || 'U-ADMIN'
+    };
+  } catch {
+    return INITIAL_STATE;
+  }
+};
+
+const PORTAL_STYLES = `
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
+  :root {
+    --font-display: 'Plus Jakarta Sans', system-ui, sans-serif;
+    --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  }
+  body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+  .font-display { font-family: var(--font-display); }
+  .font-mono-num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+  @keyframes vtViewIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes vtModalIn {
+    from { opacity: 0; transform: scale(0.98) translateY(6px); }
+    to { opacity: 1; transform: scale(1) translateY(0); }
+  }
+  .vt-view-enter { animation: vtViewIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) both; }
+  .vt-modal-enter { animation: vtModalIn 0.16s cubic-bezier(0.16, 1, 0.3, 1) both; }
+  .vt-scroll::-webkit-scrollbar { width: 5px; height: 5px; }
+  .vt-scroll::-webkit-scrollbar-track { background: transparent; }
+  .vt-scroll::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.3); border-radius: 999px; }
+`;
+
+// ============================================================================
+// 2. REUSABLE MODALS & PIN VERIFICATION
+// ============================================================================
+const Modal = ({ open, onClose, title, subtitle, maxWidth = 'max-w-lg', dark, children }) => {
+  if (!open) return null;
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#060E24]/65 backdrop-blur-xs p-3 sm:p-4"
+      onClick={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <div className={`vt-modal-enter w-full ${maxWidth} rounded-xl border max-h-[90vh] flex flex-col overflow-hidden ${
+        dark ? 'bg-[#0F172A] border-[#1E293B] text-slate-100 shadow-2xl' : 'bg-white border-[#E2E8F0] text-slate-900 shadow-xl'
+      }`}>
+        <div className={`flex items-start justify-between gap-3 px-4 py-3 border-b ${
+          dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-[#F8FAFC] border-[#E2E8F0]'
+        }`}>
+          <div>
+            <h3 className={`font-display text-sm font-bold tracking-tight ${dark ? 'text-white' : 'text-[#0B193C]'}`}>{title}</h3>
+            {subtitle && <p className="text-[11px] font-medium text-slate-500 mt-0.5">{subtitle}</p>}
+          </div>
+          <button
+            onClick={onClose}
+            className={`p-1 rounded-lg transition-colors ${
+              dark ? 'text-slate-400 hover:text-white hover:bg-slate-800' : 'text-slate-400 hover:text-[#0B193C] hover:bg-slate-200/70'
+            }`}
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+        <div className="vt-scroll p-4 overflow-y-auto">{children}</div>
+      </div>
+    </div>
+  );
+};
+
+const PinModal = ({ open, title, message, expectedPin, dark, onClose, onConfirm }) => {
+  const [pin, setPin] = useState(['', '', '', '']);
+  const [error, setError] = useState('');
+  const refs = [useRef(), useRef(), useRef(), useRef()];
+
+  useEffect(() => {
+    if (open) {
+      setPin(['', '', '', '']);
+      setError('');
+      setTimeout(() => refs[0].current?.focus(), 60);
+    }
+  }, [open]);
+
+  if (!open) return null;
+
+  const handleChange = (idx, val) => {
+    const d = val.replace(/\D/g, '').slice(-1);
+    const next = [...pin];
+    next[idx] = d;
+    setPin(next);
+    setError('');
+    if (d && idx < 3) refs[idx + 1].current?.focus();
+  };
+
+  const handleKeyDown = (idx, e) => {
+    if (e.key === 'Backspace' && !pin[idx] && idx > 0) refs[idx - 1].current?.focus();
+    if (e.key === 'Enter') handleVerify();
+  };
+
+  const handleVerify = () => {
+    const code = pin.join('');
+    if (code.length < 4) return setError('Enter all 4 digits.');
+    if (code !== (expectedPin || DEFAULT_PIN)) {
+      setError(`Incorrect PIN (Use ${expectedPin || DEFAULT_PIN})`);
+      setPin(['', '', '', '']);
+      refs[0].current?.focus();
+      return;
+    }
+    onConfirm();
+  };
+
+  return (
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-[#060E24]/70 backdrop-blur-xs p-4">
+      <div className={`vt-modal-enter w-full max-w-xs rounded-xl border border-t-4 border-t-[#E11D48] p-6 text-center shadow-2xl ${
+        dark ? 'bg-[#0F172A] border-[#1E293B] text-white' : 'bg-white border-[#E2E8F0] text-slate-900'
+      }`}>
+        <div className={`w-11 h-11 mx-auto rounded-lg flex items-center justify-center mb-3 ${
+          dark ? 'bg-rose-950/60 text-rose-400' : 'bg-rose-50 text-[#E11D48]'
+        }`}>
+          <Lock className="w-5 h-5" />
+        </div>
+        <h3 className="font-display text-sm font-bold">{title || 'Security Verification'}</h3>
+        <p className="text-xs text-slate-500 mt-1 mb-4">{message || `Enter 4-digit PIN (${expectedPin || DEFAULT_PIN}) to confirm.`}</p>
+        <div className="flex justify-center gap-2 mb-2">
+          {pin.map((d, idx) => (
+            <input
+              key={idx} ref={refs[idx]} type="password" inputMode="numeric" maxLength={1}
+              value={d} onChange={(e) => handleChange(idx, e.target.value)} onKeyDown={(e) => handleKeyDown(idx, e)}
+              className={`w-11 h-11 text-center text-lg font-bold rounded-lg border focus:outline-none font-mono-num ${
+                dark ? 'bg-slate-900 border-slate-700 text-white focus:border-emerald-500' : 'bg-[#F8FAFC] border-slate-300 text-[#0B193C] focus:border-[#0B193C]'
+              }`}
+            />
+          ))}
+        </div>
+        <div className="h-4 text-[11px] font-semibold text-[#E11D48] mb-3">{error}</div>
+        <div className="grid grid-cols-2 gap-2">
+          <button onClick={onClose} className={`py-2 rounded-lg text-xs font-semibold border ${dark ? 'bg-slate-800 border-slate-700 text-slate-200' : 'bg-white border-[#E2E8F0] text-[#0B193C]'}`}>Cancel</button>
+          <button onClick={handleVerify} className="py-2 rounded-lg text-xs font-semibold bg-[#E11D48] text-white hover:bg-rose-700">Verify</button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// ============================================================================
+// 3. MAIN APPLICATION SHELL
+// ============================================================================
+export default function App() {
+  const [state, setState] = useState(loadUnifiedState);
+  const { banks, fleet, drivers, docs, trips, ledger, maintLogs, driverPayouts, gpsData, pin: securityPin, themeDark: dark, role, users, activeUserId } = state;
+
+  const activeUser = useMemo(
+    () => users.find((u) => u.id === activeUserId) || users[0] || INITIAL_USERS[0],
+    [users, activeUserId]
+  );
+
+  useEffect(() => {
+    try { localStorage.setItem(UNIFIED_STORAGE_KEY, JSON.stringify(state)); } catch {}
+  }, [state]);
+
+  const setSlice = (key) => (updater) => {
+    setState((prev) => ({
+      ...prev,
+      [key]: typeof updater === 'function' ? updater(prev[key]) : updater
+    }));
+  };
+
+  const setBanks = setSlice('banks');
+  const setFleet = setSlice('fleet');
+  const setDrivers = setSlice('drivers');
+  const setDocs = setSlice('docs');
+  const setTrips = setSlice('trips');
+  const setLedger = setSlice('ledger');
+  const setMaintLogs = setSlice('maintLogs');
+  const setDriverPayouts = setSlice('driverPayouts');
+  const setGpsData = setSlice('gpsData');
+  const setUsers = setSlice('users');
+  const setDark = (val) => setState((prev) => ({ ...prev, themeDark: val }));
+  const setSecurityPin = (val) => setState((prev) => ({ ...prev, pin: val }));
+  const setRole = (val) => {
+    setState((prev) => {
+      const targetUser = prev.users.find((u) => u.role === val && u.active !== false);
+      return { ...prev, role: val, activeUserId: targetUser ? targetUser.id : prev.activeUserId };
+    });
+  };
+
+  const [activeView, setActiveView] = useState('dashboard');
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [isSignedIn, setIsSignedIn] = useState(true);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [profileModalOpen, setProfileModalOpen] = useState(false);
+  const [profileTab, setProfileTab] = useState('profile');
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [cmdOpen, setCmdOpen] = useState(false);
+  const [cmdQuery, setCmdQuery] = useState('');
+  const [toast, setToast] = useState(null);
+  const [pinDialog, setPinDialog] = useState({ open: false, title: '', message: '', onConfirm: null });
+
+  const showToast = (msg, type = 'success') => {
+    setToast({ msg, type });
+    setTimeout(() => setToast(null), 3000);
+  };
+  const askPin = (title, message, onConfirm) => setPinDialog({ open: true, title, message, onConfirm });
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCmdOpen((o) => !o);
+        setCmdQuery('');
+      }
+      if (e.key === 'Escape') {
+        setCmdOpen(false);
+        setNotifOpen(false);
+        setProfileOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const ongoingTripsCount = useMemo(() => trips.filter((t) => t.status === 'ongoing').length, [trips]);
+  const pendingTripsCount = useMemo(() => trips.filter((t) => getTripPending(t) > 0).length, [trips]);
+  const pendingDriverPayoutsCount = useMemo(() => (driverPayouts || []).filter((p) => p.status === 'Pending').length, [driverPayouts]);
+  const docAlerts = useMemo(
+    () => docs.filter((d) => getDaysUntil(d.expiry) <= 30).map((d) => ({ ...d, daysLeft: getDaysUntil(d.expiry) })),
+    [docs]
+  );
+  const totalNotifs = pendingTripsCount + docAlerts.length;
+  const isAdmin = role === 'admin';
+
+  // Sign In state
+  const [loginEmail, setLoginEmail] = useState('admin@veltrixgroup.in');
+  const [loginPass, setLoginPass] = useState('admin');
+  const [loginError, setLoginError] = useState('');
+  const [showPass, setShowPass] = useState(false);
+
+  const navGroups = [
+    {
+      group: 'OVERVIEW',
+      items: [
+        { id: 'dashboard', label: 'Command Center', short: 'Dashboard', icon: LayoutDashboard, badge: 0 }
+      ]
+    },
+    {
+      group: 'OPERATIONS',
+      items: [
+        { id: 'trips', label: 'Trip Logs', short: 'Trips', icon: MapPin, badge: ongoingTripsCount, badgeTone: 'emerald' }
+      ]
+    },
+    {
+      group: 'FINANCE',
+      items: [
+        { id: 'expenses', label: 'Financial Ledger', short: 'Expenses', icon: Receipt, badge: pendingTripsCount, badgeTone: 'amber' },
+        { id: 'ledger', label: 'Ledger Book', short: 'Ledger', icon: BookOpen, badge: 0 },
+        { id: 'driverPayments', label: 'Driver Payments', short: 'Payroll', icon: Wallet, badge: pendingDriverPayoutsCount, badgeTone: 'amber' }
+      ]
+    },
+    {
+      group: 'ASSETS',
+      items: [
+        { id: 'fleet', label: 'Fleet Management', short: 'Fleet', icon: Truck, badge: docAlerts.length, badgeTone: 'rose' },
+        { id: 'gps', label: 'Live GPS Tracking', short: 'GPS', icon: Navigation, badge: 0 }
+      ]
+    }
+  ];
+
+  const flatNavItems = navGroups.flatMap((g) => g.items);
+  const bottomNavItems = flatNavItems.filter((i) => ['dashboard', 'trips', 'expenses', 'fleet'].includes(i.id));
+  const activeNavObj = flatNavItems.find((i) => i.id === activeView) || flatNavItems[0];
+  const activeGroupObj = navGroups.find((g) => g.items.some((i) => i.id === activeView)) || navGroups[0];
+
+  const handleViewChange = (id) => {
+    setActiveView(id);
+    setMobileMenuOpen(false);
+  };
+
+  const cardCls = dark ? 'bg-[#0F172A] border-[#1E293B] text-slate-100' : 'bg-white border-[#E2E8F0] text-slate-900';
+  const headingText = dark ? 'text-white' : 'text-[#0B193C]';
+  const mutedText = dark ? 'text-slate-400' : 'text-slate-500';
+  const inputCls = dark ? 'bg-[#070D19] border-[#1E293B] text-white placeholder-slate-500' : 'bg-white border-[#E2E8F0] text-[#0B193C] placeholder-slate-400';
+
+  const cmdActions = [
+    ...flatNavItems.map((n) => ({ label: `Go to ${n.label}`, icon: n.icon, run: () => { handleViewChange(n.id); setCmdOpen(false); } })),
+    { label: 'Switch Role (Admin / Staff)', icon: ShieldCheck, run: () => { const n = isAdmin ? 'staff' : 'admin'; setRole(n); showToast(`Switched to ${n.toUpperCase()} view`); setCmdOpen(false); } },
+    { label: 'Toggle Dark / Light Theme', icon: dark ? Sun : Moon, run: () => { setDark(!dark); setCmdOpen(false); } },
+    { label: 'Open Profile Settings', icon: User, run: () => { setProfileTab('profile'); setProfileModalOpen(true); setCmdOpen(false); } }
+  ].filter((a) => !cmdQuery.trim() || a.label.toLowerCase().includes(cmdQuery.toLowerCase()));
+
+  // ============================================================================
+  // SPLIT-SCREEN SIGN IN VIEW
+  // ============================================================================
+  if (!isSignedIn) {
+    const handleSignIn = (e) => {
+      e.preventDefault();
+      setLoginError('');
+      const match = users.find((u) => u.email.toLowerCase() === loginEmail.trim().toLowerCase());
+      if (!match) return setLoginError('Account not found. Use admin@veltrixgroup.in or staff@veltrixgroup.in.');
+      if (match.password && match.password !== loginPass) return setLoginError('Incorrect password. Default: "admin" or "staff".');
+      setState((prev) => ({ ...prev, activeUserId: match.id, role: match.role }));
+      setIsSignedIn(true);
+      showToast(`Signed in as ${match.name} (${match.role.toUpperCase()})`);
+    };
+
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#060E24] p-4 antialiased">
+        <style>{PORTAL_STYLES}</style>
+        <div className="vt-modal-enter w-full max-w-4xl grid grid-cols-1 md:grid-cols-2 rounded-2xl overflow-hidden shadow-2xl border border-white/10 bg-white">
+          <div className="hidden md:flex flex-col justify-between p-10 bg-gradient-to-br from-[#060E24] via-[#0B193C] to-[#064E3B] text-white">
+            <div>
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-lg bg-[#059669] flex items-center justify-center font-display font-extrabold text-base">V</div>
+                <div>
+                  <div className="font-display text-xl font-extrabold tracking-wider">VELTRIX</div>
+                  <div className="text-[10px] font-bold tracking-[0.26em] text-emerald-400">GROUP OPERATIONS</div>
+                </div>
+              </div>
+            </div>
+            <div className="space-y-4">
+              <h2 className="font-display text-2xl font-extrabold leading-tight">Executive Coal &amp; FTL Logistics Control</h2>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                Two-way synchronized dispatch, bank-linked financial ledger, partner settlements, fleet compliance alerts, and live GPS telemetry.
+              </p>
+              <div className="grid grid-cols-2 gap-2.5 pt-2">
+                <div className="p-3 rounded-xl bg-white/5 border border-white/10">
+                  <div className="font-mono-num text-lg font-bold text-emerald-400">{fleet.length} Trucks</div>
+                  <div className="text-[10px] text-slate-300 uppercase tracking-wider">Active Registry</div>
+                </div>
+                <div className="p-3 rounded-xl bg-white/5 border border-white/10">
+                  <div className="font-mono-num text-lg font-bold text-white">{trips.length} Dispatches</div>
+                  <div className="text-[10px] text-slate-300 uppercase tracking-wider">Synced Trips</div>
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 text-[11px] font-semibold text-emerald-300">
+              <span className="w-2 h-2 rounded-full bg-[#10B981] animate-pulse" />
+              Role-Based Access &bull; PIN Protected ({securityPin})
+            </div>
+          </div>
+
+          <div className="p-8 sm:p-10 bg-white text-slate-900">
+            <div className="md:hidden mb-5">
+              <div className="font-display text-2xl font-extrabold tracking-wider text-[#0B193C]">VELTRIX</div>
+              <div className="text-[10px] font-bold tracking-[0.22em] text-[#059669]">GROUP OPERATIONS</div>
+            </div>
+            <h1 className="font-display text-2xl font-extrabold text-[#0B193C] tracking-tight">Sign In</h1>
+            <p className="text-xs text-slate-500 mt-1 mb-5">Authorized access for Admin and Staff / Munshi accounts.</p>
+
+            {loginError && (
+              <div className="mb-4 px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-xs font-semibold text-[#E11D48]">{loginError}</div>
+            )}
+
+            <form onSubmit={handleSignIn} className="space-y-3.5">
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" onClick={() => { setLoginEmail('admin@veltrixgroup.in'); setLoginPass('admin'); setLoginError(''); }} className="py-2 px-2.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] text-[10px] font-bold uppercase text-[#0B193C] hover:border-[#0B193C]">Demo: Admin</button>
+                <button type="button" onClick={() => { setLoginEmail('staff@veltrixgroup.in'); setLoginPass('staff'); setLoginError(''); }} className="py-2 px-2.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] text-[10px] font-bold uppercase text-[#D97706] hover:border-[#D97706]">Demo: Staff / Munshi</button>
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Email Address</label>
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                  <input type="email" required value={loginEmail} onChange={(e) => setLoginEmail(e.target.value)} className="w-full pl-9 pr-3 py-2 text-sm font-medium border border-[#E2E8F0] rounded-lg focus:outline-none focus:border-[#0B193C] text-[#0B193C]" />
+                </div>
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Password</label>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                  <input type={showPass ? 'text' : 'password'} required value={loginPass} onChange={(e) => setLoginPass(e.target.value)} className="w-full pl-9 pr-10 py-2 text-sm font-medium border border-[#E2E8F0] rounded-lg focus:outline-none focus:border-[#0B193C] text-[#0B193C]" />
+                  <button type="button" onClick={() => setShowPass(!showPass)} className="absolute right-3 top-2.5 text-slate-400 hover:text-[#0B193C]">{showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}</button>
+                </div>
+              </div>
+              <button type="submit" className="w-full py-2.5 rounded-lg bg-[#0B193C] hover:bg-[#060E24] text-white text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2">
+                <LogIn className="w-4 h-4" /> Sign In to Portal
+              </button>
+            </form>
+            <p className="text-[11px] text-center text-slate-400 mt-5 pt-4 border-t border-slate-100">
+              Admin PIN: <strong className="font-mono-num text-slate-600">{securityPin}</strong> &bull; UPI: <strong className="font-mono-num text-slate-600">veltrix@ybl</strong>
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className={`min-h-screen flex transition-colors duration-200 antialiased ${dark ? 'bg-[#070D19] text-slate-100' : 'bg-[#F8FAFC] text-slate-900'}`}>
+      <style>{PORTAL_STYLES}</style>
+
+      {/* Grouped Collapsible Desktop Sidebar */}
+      <aside className={`hidden lg:flex flex-col sticky top-0 h-screen transition-all duration-200 shrink-0 z-30 border-r bg-[#060E24] border-white/10 text-white ${sidebarCollapsed ? 'w-[70px]' : 'w-60'}`}>
+        <div className="flex items-center justify-between px-4 h-14 border-b border-white/10">
+          {!sidebarCollapsed ? (
+            <div className="flex items-center gap-2.5">
+              <div className="w-7 h-7 rounded-md bg-[#059669] flex items-center justify-center font-display font-extrabold text-xs text-white">V</div>
+              <div className="leading-none">
+                <div className="font-display text-sm font-extrabold tracking-tight">VELTRIX</div>
+                <div className="text-[9px] font-bold tracking-[0.2em] text-emerald-400 mt-0.5">GROUP OS</div>
+              </div>
+            </div>
+          ) : (
+            <div className="w-7 h-7 mx-auto rounded-md bg-[#059669] flex items-center justify-center font-display font-extrabold text-xs text-white">V</div>
+          )}
+          {!sidebarCollapsed && (
+            <button onClick={() => setSidebarCollapsed(true)} className="p-1.5 rounded-md hover:bg-white/10 text-slate-400 hover:text-white" title="Collapse">
+              <PanelLeftClose className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+
+        {sidebarCollapsed && (
+          <button onClick={() => setSidebarCollapsed(false)} className="mx-auto mt-3 p-1.5 rounded-md hover:bg-white/10 text-slate-400 hover:text-white" title="Expand">
+            <PanelLeftOpen className="w-4 h-4" />
+          </button>
+        )}
+
+        <nav className="vt-scroll flex-1 p-2.5 space-y-4 overflow-y-auto mt-1">
+          {navGroups.map((grp) => (
+            <div key={grp.group} className="space-y-1">
+              {!sidebarCollapsed && (
+                <div className="px-3 text-[9px] font-bold uppercase tracking-[0.18em] text-slate-500">{grp.group}</div>
+              )}
+              {grp.items.map((item) => {
+                const Icon = item.icon;
+                const active = activeView === item.id;
+                const badgeBg = item.badgeTone === 'rose' ? 'bg-[#E11D48]' : item.badgeTone === 'amber' ? 'bg-[#D97706]' : 'bg-[#059669]';
+                return (
+                  <button
+                    key={item.id}
+                    onClick={() => handleViewChange(item.id)}
+                    className={`relative w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-[13px] font-medium transition-colors ${
+                      active ? 'bg-white/10 text-white font-semibold' : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                    } ${sidebarCollapsed ? 'justify-center px-2' : ''}`}
+                    title={sidebarCollapsed ? item.label : undefined}
+                  >
+                    {active && <span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-[#10B981]" />}
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-[#10B981]' : 'text-slate-400'}`} />
+                      {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                    </span>
+                    {!sidebarCollapsed && item.badge > 0 && (
+                      <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold text-white font-mono-num ${badgeBg}`}>{item.badge}</span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+        </nav>
+
+        <div className="p-2.5 border-t border-white/10 space-y-1">
+          {!sidebarCollapsed && (
+            <div className="px-3 py-1.5 rounded-lg bg-white/5 flex items-center gap-2 text-[10px] font-semibold text-slate-300">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#10B981]" /> Two-Way Sync &bull; v3
+            </div>
+          )}
+          <button
+            onClick={() => { setIsSignedIn(false); showToast('Signed out securely'); }}
+            className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-medium text-slate-300 hover:bg-rose-500/15 hover:text-rose-300 ${sidebarCollapsed ? 'justify-center' : ''}`}
+          >
+            <LogOut className="w-4 h-4 shrink-0" />
+            {!sidebarCollapsed && <span>Sign Out</span>}
+          </button>
+        </div>
+      </aside>
+
+      {/* Mobile Drawer */}
+      {mobileMenuOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden flex">
+          <div className="fixed inset-0 bg-[#060E24]/70" onClick={() => setMobileMenuOpen(false)} />
+          <aside className="relative w-64 max-w-[82vw] bg-[#060E24] text-white h-full flex flex-col z-10 shadow-2xl">
+            <div className="flex items-center justify-between px-4 h-14 border-b border-white/10">
+              <div className="flex items-center gap-2">
+                <div className="w-7 h-7 rounded-md bg-[#059669] flex items-center justify-center font-display font-extrabold text-xs">V</div>
+                <span className="font-display text-sm font-extrabold">VELTRIX <span className="text-emerald-400">GROUP</span></span>
+              </div>
+              <button onClick={() => setMobileMenuOpen(false)} className="p-1.5 rounded-md hover:bg-white/10"><X className="w-4 h-4" /></button>
+            </div>
+            <nav className="flex-1 p-2.5 space-y-3 overflow-y-auto">
+              {navGroups.map((grp) => (
+                <div key={grp.group} className="space-y-1">
+                  <div className="px-3 text-[9px] font-bold uppercase tracking-[0.18em] text-slate-500">{grp.group}</div>
+                  {grp.items.map((item) => {
+                    const Icon = item.icon;
+                    const active = activeView === item.id;
+                    return (
+                      <button key={item.id} onClick={() => handleViewChange(item.id)} className={`relative w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-medium ${active ? 'bg-white/10 text-white font-semibold' : 'text-slate-300 hover:bg-white/5'}`}>
+                        {active && <span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-[#10B981]" />}
+                        <span className="flex items-center gap-2.5"><Icon className={`w-4 h-4 ${active ? 'text-[#10B981]' : 'text-slate-400'}`} />{item.label}</span>
+                        {item.badge > 0 && <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#059669] text-white font-mono-num">{item.badge}</span>}
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
+            </nav>
+            <div className="p-3 border-t border-white/10">
+              <button onClick={() => { setMobileMenuOpen(false); setIsSignedIn(false); }} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium text-rose-300 hover:bg-rose-500/15">
+                <LogOut className="w-4 h-4" /> Sign Out
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* Main Content Area */}
+      <div className="flex-1 flex flex-col min-w-0 pb-20 lg:pb-8">
+        <header className={`sticky top-0 z-20 h-14 border-b px-3 sm:px-5 flex items-center justify-between gap-3 ${
+          dark ? 'bg-[#0B1224]/95 border-[#1E293B] backdrop-blur-xs' : 'bg-white/95 border-[#E2E8F0] backdrop-blur-xs'
+        }`}>
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button onClick={() => setMobileMenuOpen(true)} className={`lg:hidden p-1.5 rounded-lg ${dark ? 'text-white hover:bg-slate-800' : 'text-[#0B193C] hover:bg-slate-100'}`}>
+              <Menu className="w-5 h-5" />
+            </button>
+            <div className="hidden lg:flex items-center gap-1.5 text-xs">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{activeGroupObj.group}</span>
+              <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+              <span className={`font-display font-bold ${headingText}`}>{activeNavObj.label}</span>
+            </div>
+            <div className="lg:hidden flex items-center gap-1.5">
+              <div className="w-6 h-6 rounded bg-[#0B193C] text-white flex items-center justify-center font-display font-extrabold text-[10px]">V</div>
+              <span className={`font-display text-sm font-extrabold ${headingText}`}>VELTRIX</span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <button
+              onClick={() => { setCmdOpen(true); setCmdQuery(''); }}
+              className={`hidden md:flex items-center justify-between gap-3 px-3 py-1.5 rounded-lg border w-64 text-xs font-medium transition-colors ${
+                dark ? 'bg-[#070D19] border-[#1E293B] text-slate-400 hover:border-emerald-500' : 'bg-[#F8FAFC] border-[#E2E8F0] text-slate-500 hover:border-[#0B193C]'
+              }`}
+            >
+              <span className="flex items-center gap-2 truncate"><Search className="w-3.5 h-3.5" /> Search commands...</span>
+              <span className={`px-1.5 py-0.5 rounded text-[10px] font-mono-num font-semibold border ${dark ? 'bg-slate-800 border-slate-700 text-slate-300' : 'bg-white border-[#E2E8F0] text-slate-500'}`}>⌘K</span>
+            </button>
+
+            <button
+              onClick={() => { setDark(!dark); showToast(`Switched to ${dark ? 'Light' : 'Dark'} mode`); }}
+              className={`p-1.5 rounded-lg border transition-colors ${dark ? 'bg-slate-800 border-slate-700 text-amber-400' : 'bg-white border-[#E2E8F0] text-[#0B193C] hover:bg-slate-50'}`}
+              title="Toggle Light / Dark"
+            >
+              {dark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
+
+            <button
+              onClick={() => { const n = isAdmin ? 'staff' : 'admin'; setRole(n); showToast(`Switched to ${n.toUpperCase()} view`); }}
+              className={`px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider border ${
+                isAdmin
+                  ? (dark ? 'bg-emerald-950/60 text-emerald-400 border-emerald-800' : 'bg-emerald-50 text-[#059669] border-emerald-200')
+                  : (dark ? 'bg-amber-950/50 text-amber-400 border-amber-800/50' : 'bg-amber-50 text-[#D97706] border-amber-200')
+              }`}
+            >
+              {isAdmin ? 'Admin' : 'Staff'}
+            </button>
+
+            <div className="relative">
+              <button
+                onClick={() => { setNotifOpen(!notifOpen); setProfileOpen(false); }}
+                className={`relative p-1.5 rounded-lg border ${dark ? 'bg-slate-800 border-slate-700 text-slate-300' : 'bg-white border-[#E2E8F0] text-[#0B193C] hover:bg-slate-50'}`}
+              >
+                <Bell className="w-4 h-4" />
+                {totalNotifs > 0 && <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-[#E11D48]" />}
+              </button>
+              {notifOpen && (
+                <div className={`absolute right-0 mt-2 w-80 rounded-xl border shadow-xl p-3 z-40 space-y-2 ${cardCls}`}>
+                  <div className="flex items-center justify-between pb-2 border-b border-slate-500/15">
+                    <span className="text-[11px] font-bold uppercase tracking-wider">Alerts ({totalNotifs})</span>
+                    <button onClick={() => setNotifOpen(false)} className="text-slate-400 hover:text-[#059669]"><X className="w-3.5 h-3.5" /></button>
+                  </div>
+                  {pendingTripsCount > 0 && (
+                    <button onClick={() => { setNotifOpen(false); handleViewChange('trips'); }} className={`w-full text-left p-2.5 rounded-lg border ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-amber-50/70 border-amber-200'}`}>
+                      <div className="text-xs font-semibold text-[#D97706]">{pendingTripsCount} Unpaid Trip Bills</div>
+                      <div className="text-[11px] text-slate-500">Click to open Trip Logs &amp; reconcile</div>
+                    </button>
+                  )}
+                  {docAlerts.map((d) => (
+                    <button key={d.id} onClick={() => { setNotifOpen(false); handleViewChange('fleet'); }} className={`w-full text-left p-2.5 rounded-lg border ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-rose-50/60 border-rose-200'}`}>
+                      <div className="text-xs font-semibold text-[#E11D48] font-mono-num">{d.plate} &bull; {d.type}</div>
+                      <div className="text-[11px] text-slate-500">{d.daysLeft < 0 ? `Expired ${Math.abs(d.daysLeft)} days ago` : `Expires in ${d.daysLeft} days`}</div>
+                    </button>
+                  ))}
+                  {totalNotifs === 0 && <div className="text-xs text-slate-400 py-4 text-center">All clear. No pending alerts.</div>}
+                </div>
+              )}
+            </div>
+
+            <div className="relative">
+              <button
+                onClick={() => { setProfileOpen(!profileOpen); setNotifOpen(false); }}
+                className="w-8 h-8 rounded-lg bg-[#0B193C] text-white flex items-center justify-center font-display text-xs font-extrabold tracking-tight hover:opacity-90"
+                title={activeUser.name}
+              >
+                {activeUser.avatarInitials || activeUser.name.slice(0, 2).toUpperCase()}
+              </button>
+              {profileOpen && (
+                <div className={`absolute right-0 mt-2 w-64 rounded-xl border shadow-2xl p-2 z-40 ${dark ? 'bg-[#0F172A] border-[#1E293B] text-slate-100' : 'bg-white border-[#E2E8F0] text-slate-900'}`}>
+                  <div className="px-3 py-2.5 border-b border-slate-500/15 mb-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="text-xs font-bold uppercase truncate">{activeUser.name}</div>
+                      <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${isAdmin ? 'bg-emerald-500/15 text-[#059669]' : 'bg-amber-500/15 text-[#D97706]'}`}>{activeUser.role}</span>
+                    </div>
+                    <div className="text-[11px] text-slate-400 truncate mt-0.5">{activeUser.email}</div>
+                    <div className="text-[10px] font-medium text-slate-400 mt-1">{activeUser.designation}</div>
+                  </div>
+                  <button onClick={() => { setProfileOpen(false); setProfileTab('profile'); setProfileModalOpen(true); }} className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold ${dark ? 'hover:bg-slate-800' : 'hover:bg-slate-100'}`}>
+                    <User className="w-3.5 h-3.5 text-[#059669]" /> Profile Settings
+                  </button>
+                  {isAdmin && (
+                    <button onClick={() => { setProfileOpen(false); setProfileTab('users'); setProfileModalOpen(true); }} className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold ${dark ? 'hover:bg-slate-800' : 'hover:bg-slate-100'}`}>
+                      <Users className="w-3.5 h-3.5 text-blue-500" /> Manage Users ({users.length})
+                    </button>
+                  )}
+                  <button onClick={() => { setProfileOpen(false); const n = isAdmin ? 'staff' : 'admin'; setRole(n); showToast(`Switched to ${n.toUpperCase()} view`); }} className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold ${dark ? 'hover:bg-slate-800' : 'hover:bg-slate-100'}`}>
+                    <ShieldCheck className="w-3.5 h-3.5 text-slate-500" /> Switch to {isAdmin ? 'Staff / Munshi' : 'Admin'}
+                  </button>
+                  <div className="my-1 border-t border-slate-500/15" />
+                  <button onClick={() => { setProfileOpen(false); setIsSignedIn(false); }} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold text-[#E11D48] hover:bg-rose-500/10">
+                    <LogOut className="w-3.5 h-3.5" /> Sign Out
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </header>
+
+        <main className="flex-1 w-full max-w-7xl mx-auto p-3 sm:p-4">
+          <div key={activeView} className="vt-view-enter">
+            {activeView === 'dashboard' && (
+              <DashboardView
+                trips={trips} setTrips={setTrips} fleet={fleet} banks={banks} docs={docs}
+                isAdmin={isAdmin} dark={dark} cardCls={cardCls} headingText={headingText} mutedText={mutedText}
+                showToast={showToast}
+              />
+            )}
+            {activeView === 'trips' && (
+              <TripsView
+                trips={trips} setTrips={setTrips} ledger={ledger} setLedger={setLedger}
+                banks={banks} setBanks={setBanks} isAdmin={isAdmin}
+                dark={dark} cardCls={cardCls} headingText={headingText} mutedText={mutedText} inputCls={inputCls}
+                askPin={askPin} showToast={showToast}
+              />
+            )}
+            {activeView === 'expenses' && (
+              <ExpensesView
+                banks={banks} setBanks={setBanks} ledger={ledger} setLedger={setLedger}
+                trips={trips} setTrips={setTrips} isAdmin={isAdmin}
+                dark={dark} cardCls={cardCls} headingText={headingText} mutedText={mutedText} inputCls={inputCls}
+                askPin={askPin} showToast={showToast}
+              />
+            )}
+            {activeView === 'ledger' && (
+              <LedgerBookView
+                ledger={ledger} setLedger={setLedger} banks={banks} setBanks={setBanks} trips={trips} setTrips={setTrips}
+                dark={dark} cardCls={cardCls} headingText={headingText} mutedText={mutedText} inputCls={inputCls}
+                showToast={showToast}
+              />
+            )}
+            {activeView === 'driverPayments' && (
+              <DriverPaymentsView
+                drivers={drivers} trips={trips} banks={banks} setBanks={setBanks}
+                driverPayouts={driverPayouts || []} setDriverPayouts={setDriverPayouts}
+                setLedger={setLedger} isAdmin={isAdmin}
+                dark={dark} cardCls={cardCls} headingText={headingText} mutedText={mutedText} inputCls={inputCls}
+                askPin={askPin} showToast={showToast}
+              />
+            )}
+            {activeView === 'fleet' && (
+              <FleetView
+                fleet={fleet} setFleet={setFleet} drivers={drivers} setDrivers={setDrivers}
+                docs={docs} setDocs={setDocs} maintLogs={maintLogs} setMaintLogs={setMaintLogs}
+                trips={trips} setLedger={setLedger} banks={banks} setBanks={setBanks} isAdmin={isAdmin}
+                dark={dark} cardCls={cardCls} headingText={headingText} mutedText={mutedText} inputCls={inputCls}
+                askPin={askPin} showToast={showToast}
+              />
+            )}
+            {activeView === 'gps' && (
+              <LiveGpsView
+                fleet={fleet} trips={trips} gpsData={gpsData} setGpsData={setGpsData}
+                dark={dark} cardCls={cardCls} headingText={headingText} mutedText={mutedText} inputCls={inputCls}
+                showToast={showToast}
+              />
+            )}
+          </div>
+        </main>
+      </div>
+
+      {/* Mobile Bottom Navigation (4 Core Tabs Only — Live GPS moved to Side Drawer) */}
+      <nav className={`lg:hidden fixed bottom-0 left-0 right-0 z-30 border-t px-1 py-1.5 flex items-center justify-around ${
+        dark ? 'bg-[#0B1224] border-[#1E293B]' : 'bg-white border-[#E2E8F0]'
+      }`}>
+        {bottomNavItems.map((item) => {
+          const Icon = item.icon;
+          const active = activeView === item.id;
+          return (
+            <button
+              key={item.id}
+              onClick={() => handleViewChange(item.id)}
+              className={`relative flex flex-col items-center gap-0.5 flex-1 py-1 rounded-lg ${
+                active ? (dark ? 'text-[#10B981]' : 'text-[#0B193C]') : 'text-slate-400'
+              }`}
+            >
+              <Icon className="w-4 h-4" />
+              <span className="text-[9px] font-bold uppercase tracking-wider">{item.short}</span>
+              {active && <span className="absolute -top-1.5 w-6 h-0.5 rounded-full bg-[#059669]" />}
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Command Palette (Ctrl+K / Cmd+K) */}
+      {cmdOpen && (
+        <div className="fixed inset-0 z-[80] flex items-start justify-center pt-16 sm:pt-24 bg-[#060E24]/65 backdrop-blur-xs p-4" onClick={(e) => e.target === e.currentTarget && setCmdOpen(false)}>
+          <div className={`vt-modal-enter w-full max-w-lg rounded-xl border shadow-2xl overflow-hidden ${cardCls}`}>
+            <div className="flex items-center gap-2.5 px-4 py-3 border-b border-slate-500/15">
+              <Command className="w-4 h-4 text-[#059669]" />
+              <input
+                autoFocus value={cmdQuery} onChange={(e) => setCmdQuery(e.target.value)}
+                placeholder="Type a command or section..."
+                className="w-full bg-transparent text-sm font-medium focus:outline-none"
+              />
+              <button onClick={() => setCmdOpen(false)} className="text-[10px] font-bold px-1.5 py-0.5 rounded border border-slate-500/30 text-slate-400">ESC</button>
+            </div>
+            <div className="vt-scroll max-h-80 overflow-y-auto p-2 space-y-0.5">
+              {cmdActions.length === 0 ? (
+                <div className="py-8 text-center text-xs text-slate-400">No matching commands found.</div>
+              ) : (
+                cmdActions.map((act, idx) => {
+                  const Icon = act.icon;
+                  return (
+                    <button key={idx} onClick={act.run} className={`w-full flex items-center justify-between gap-3 px-3 py-2 rounded-lg text-left text-xs font-medium ${dark ? 'hover:bg-slate-800' : 'hover:bg-slate-100'}`}>
+                      <span className="flex items-center gap-2.5"><Icon className="w-4 h-4 text-[#059669]" /><span>{act.label}</span></span>
+                      <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Profile & Users Modal */}
+      <ProfileSettingsModal
+        open={profileModalOpen} onClose={() => setProfileModalOpen(false)} initialTab={profileTab}
+        activeUser={activeUser} users={users} setUsers={setUsers}
+        securityPin={securityPin} setSecurityPin={setSecurityPin} isAdmin={isAdmin}
+        dark={dark} inputCls={inputCls} showToast={showToast}
+      />
+
+      {/* PIN Modal */}
+      <PinModal
+        open={pinDialog.open} title={pinDialog.title} message={pinDialog.message}
+        expectedPin={securityPin} dark={dark}
+        onClose={() => setPinDialog({ open: false, title: '', message: '', onConfirm: null })}
+        onConfirm={() => { const cb = pinDialog.onConfirm; setPinDialog({ open: false, title: '', message: '', onConfirm: null }); cb?.(); }}
+      />
+
+      {/* Toast */}
+      {toast && (
+        <div className="fixed bottom-20 lg:bottom-6 right-4 z-[90] flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#060E24] text-white text-xs font-semibold shadow-xl border border-white/10">
+          {toast.type === 'danger' ? <AlertCircle className="w-4 h-4 text-rose-400" /> : <CheckCircle2 className="w-4 h-4 text-[#10B981]" />}
+          <span>{toast.msg}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ============================================================================
+// 10. DRIVER PAYMENTS SYSTEM (ADVANCES, TRIP BHATTA, MONTHLY SALARY + SYNC)
+// ============================================================================
+function DriverPaymentsView({ drivers, trips, banks, setBanks, driverPayouts, setDriverPayouts, setLedger, isAdmin, dark, cardCls, headingText, mutedText, inputCls, askPin, showToast }) {
+  const [driverFilter, setDriverFilter] = useState('all');
+  const [typeFilter, setTypeFilter] = useState('all');
+  const [monthFilter, setMonthFilter] = useState('all');
+  const [search, setSearch] = useState('');
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingPayout, setEditingPayout] = useState(null);
+  const [slipPayout, setSlipPayout] = useState(null);
+  const [dedNote, setDedNote] = useState('');
+  const [dedAmt, setDedAmt] = useState('');
+
+  const months = useMemo(() => {
+    const set = new Set(driverPayouts.map((p) => p.month || getMonthKey(p.date)));
+    set.add('2026-12');
+    return Array.from(set).sort().reverse();
+  }, [driverPayouts]);
+
+  const getDriverAdvanceBalance = (driverId) => {
+    const list = driverPayouts.filter((p) => p.driverId === driverId && p.status === 'Paid');
+    const advances = list.filter((p) => p.type === 'Advance Paid').reduce((s, p) => s + (Number(p.netAmount) || 0), 0);
+    const recovered = list.reduce((s, p) => s + (Number(p.advanceRecovery) || 0), 0);
+    return Math.max(0, advances - recovered);
+  };
+
+  const [form, setForm] = useState({
+    driverId: drivers[0]?.id || '',
+    type: 'Monthly Salary',
+    date: '2026-12-30',
+    time: formatTimeNow(),
+    month: '2026-12',
+    tripId: '',
+    grossAmount: drivers[0]?.baseSalary || 18000,
+    advanceRecovery: 0,
+    deductions: [],
+    paidBy: 'Company',
+    bankId: banks[0]?.id || '',
+    status: 'Paid',
+    note: ''
+  });
+
+  const selectedDriverObj = useMemo(() => drivers.find((d) => d.id === form.driverId) || drivers[0], [drivers, form.driverId]);
+  const driverTrips = useMemo(() => trips.filter((t) => t.plate === selectedDriverObj?.plate), [trips, selectedDriverObj]);
+  const totalDeductions = (form.deductions || []).reduce((s, d) => s + (Number(d.amount) || 0), 0);
+  const netPayable = Math.max(0, (Number(form.grossAmount) || 0) - (Number(form.advanceRecovery) || 0) - totalDeductions);
+
+  const openNewPayout = (driver = null, presetType = 'Monthly Salary') => {
+    const d = driver || drivers[0];
+    setEditingPayout(null);
+    setDedNote('');
+    setDedAmt('');
+    setForm({
+      driverId: d?.id || '',
+      type: presetType,
+      date: '2026-12-30',
+      time: formatTimeNow(),
+      month: monthFilter === 'all' ? '2026-12' : monthFilter,
+      tripId: '',
+      grossAmount: presetType === 'Monthly Salary' ? (d?.baseSalary || 18000) : '',
+      advanceRecovery: 0,
+      deductions: [],
+      paidBy: 'Company',
+      bankId: banks[0]?.id || '',
+      status: 'Paid',
+      note: ''
+    });
+    setModalOpen(true);
+  };
+
+  const openEditPayout = (p) => {
+    setEditingPayout(p);
+    setDedNote('');
+    setDedAmt('');
+    setForm({ ...p, deductions: (p.deductions || []).map((x) => ({ ...x })) });
+    setModalOpen(true);
+  };
+
+  const handleDriverChange = (newDriverId) => {
+    const d = drivers.find((x) => x.id === newDriverId);
+    setForm((prev) => ({
+      ...prev,
+      driverId: newDriverId,
+      tripId: '',
+      grossAmount: prev.type === 'Monthly Salary' ? (d?.baseSalary || 18000) : prev.grossAmount
+    }));
+  };
+
+  const handleTypeChange = (newType) => {
+    const d = drivers.find((x) => x.id === form.driverId);
+    setForm((prev) => ({
+      ...prev,
+      type: newType,
+      grossAmount: newType === 'Monthly Salary' ? (d?.baseSalary || 18000) : prev.grossAmount
+    }));
+  };
+
+  const handleSavePayout = (e) => {
+    e.preventDefault();
+    const d = drivers.find((x) => x.id === form.driverId);
+    if (!d) return;
+
+    const record = {
+      ...form,
+      id: editingPayout ? editingPayout.id : 'DP-' + Date.now(),
+      driverName: d.name,
+      plate: d.plate,
+      grossAmount: Number(form.grossAmount) || 0,
+      advanceRecovery: Number(form.advanceRecovery) || 0,
+      netAmount: netPayable,
+      bankId: form.paidBy === 'Company' ? (form.bankId || banks[0]?.id || '') : ''
+    };
+
+    // Reverse old bank impact if editing an already-paid Company payout
+    if (editingPayout && editingPayout.status === 'Paid' && editingPayout.paidBy === 'Company' && editingPayout.bankId) {
+      setBanks((prev) => prev.map((b) => (b.id === editingPayout.bankId ? { ...b, balance: b.balance + (Number(editingPayout.netAmount) || 0) } : b)));
+    }
+
+    if (editingPayout) {
+      setDriverPayouts((prev) => prev.map((x) => (x.id === editingPayout.id ? record : x)));
+    } else {
+      setDriverPayouts((prev) => [record, ...prev]);
+    }
+
+    // Two-way sync to Ledger & Bank
+    if (record.status === 'Paid') {
+      const ledgerEntry = {
+        id: record.id,
+        date: record.date,
+        time: record.time || formatTimeNow(),
+        tripId: record.tripId || '',
+        vehicle: record.plate,
+        type: 'expense',
+        category: 'DRIVER',
+        desc: `${record.type} — ${record.driverName}${record.note ? ` (${record.note})` : ''}`,
+        amount: record.netAmount,
+        paidBy: record.paidBy,
+        bankId: record.bankId,
+        source: 'DriverPay'
+      };
+      setLedger((prev) => {
+        const exists = prev.some((l) => l.id === record.id);
+        return exists ? prev.map((l) => (l.id === record.id ? ledgerEntry : l)) : [ledgerEntry, ...prev];
+      });
+      if (record.paidBy === 'Company' && record.bankId) {
+        setBanks((prev) => prev.map((b) => (b.id === record.bankId ? { ...b, balance: b.balance - record.netAmount } : b)));
+      }
+    } else {
+      setLedger((prev) => prev.filter((l) => l.id !== record.id));
+    }
+
+    setModalOpen(false);
+    showToast(editingPayout ? 'Driver payout updated & synced' : 'Driver payout saved & synced');
+  };
+
+  const handleDeletePayout = (p) => {
+    askPin('Delete Driver Payout?', `Delete ${p.type} (${inr(p.netAmount)}) for ${p.driverName}?`, () => {
+      if (p.status === 'Paid' && p.paidBy === 'Company' && p.bankId) {
+        setBanks((prev) => prev.map((b) => (b.id === p.bankId ? { ...b, balance: b.balance + (Number(p.netAmount) || 0) } : b)));
+      }
+      setDriverPayouts((prev) => prev.filter((x) => x.id !== p.id));
+      setLedger((prev) => prev.filter((l) => l.id !== p.id));
+      showToast('Driver payout deleted & reversed', 'danger');
+    });
+  };
+
+  const filtered = useMemo(() => driverPayouts.filter((p) => {
+    if (monthFilter !== 'all' && (p.month || getMonthKey(p.date)) !== monthFilter) return false;
+    if (driverFilter !== 'all' && p.driverId !== driverFilter) return false;
+    if (typeFilter !== 'all' && p.type !== typeFilter) return false;
+    const q = search.trim().toLowerCase();
+    return !q || `${p.driverName} ${p.plate} ${p.type} ${p.tripId} ${p.note} ${p.paidBy}`.toLowerCase().includes(q);
+  }), [driverPayouts, monthFilter, driverFilter, typeFilter, search]);
+
+  const kpis = useMemo(() => {
+    const paidList = filtered.filter((p) => p.status === 'Paid');
+    const totalPaid = paidList.reduce((s, p) => s + (Number(p.netAmount) || 0), 0);
+    const totalAdvancesOut = drivers.reduce((s, d) => s + getDriverAdvanceBalance(d.id), 0);
+    const salaries = paidList.filter((p) => p.type === 'Monthly Salary').reduce((s, p) => s + (Number(p.netAmount) || 0), 0);
+    const tripPay = paidList.filter((p) => p.type === 'Trip Payment').reduce((s, p) => s + (Number(p.netAmount) || 0), 0);
+    return { totalPaid, totalAdvancesOut, salaries, tripPay };
+  }, [filtered, drivers, driverPayouts]);
+
+  return (
+    <div className="space-y-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 className={`font-display text-lg font-extrabold tracking-tight ${headingText}`}>Driver Payments</h1>
+          <p className={`text-[11px] ${mutedText}`}>Monthly salaries, trip bhatta, advances &amp; itemized deductions — synced with Ledger</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            onClick={() => {
+              downloadCSV('veltrix-driver-payouts.csv', ['Date', 'Time', 'Driver', 'Plate', 'Type', 'Month', 'TripID', 'Gross', 'AdvanceRecovery', 'NetPaid', 'PaidBy', 'Status'], filtered.map((p) => [p.date, p.time || '', p.driverName, p.plate, p.type, p.month, p.tripId, p.grossAmount, p.advanceRecovery, p.netAmount, p.paidBy, p.status]));
+              showToast('Driver Payouts CSV exported');
+            }}
+            className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1 ${cardCls}`}
+          >
+            <Download className="w-3.5 h-3.5" /> CSV
+          </button>
+          <button onClick={() => openNewPayout(null, 'Monthly Salary')} className="px-3 py-1.5 rounded-lg bg-[#0B193C] text-white text-xs font-semibold flex items-center gap-1">
+            <Plus className="w-3.5 h-3.5" /> New Driver Payout
+          </button>
+        </div>
+      </div>
+
+      {/* 4 KPI Cards */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
+        <div className={`rounded-xl border p-3 ${cardCls}`}><div className="text-[10px] font-bold uppercase text-slate-400">Total Paid</div><div className={`font-display font-mono-num text-lg font-extrabold text-[#059669] mt-0.5`}>{inr(kpis.totalPaid)}</div></div>
+        <div className={`rounded-xl border border-l-[3px] border-l-[#D97706] p-3 ${cardCls}`}><div className="text-[10px] font-bold uppercase text-[#D97706]">Advances Outstanding</div><div className="font-display font-mono-num text-lg font-extrabold text-[#D97706] mt-0.5">{inr(kpis.totalAdvancesOut)}</div></div>
+        <div className={`rounded-xl border p-3 ${cardCls}`}><div className="text-[10px] font-bold uppercase text-slate-400">Monthly Salaries</div><div className={`font-display font-mono-num text-lg font-extrabold mt-0.5 ${headingText}`}>{inr(kpis.salaries)}</div></div>
+        <div className={`rounded-xl border p-3 ${cardCls}`}><div className="text-[10px] font-bold uppercase text-slate-400">Trip Payments / Bhatta</div><div className="font-display font-mono-num text-lg font-extrabold text-blue-500 mt-0.5">{inr(kpis.tripPay)}</div></div>
+      </div>
+
+      {/* Driver Roster & Advance Balance Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+        {drivers.map((d) => {
+          const advBal = getDriverAdvanceBalance(d.id);
+          const tripCount = trips.filter((t) => t.plate === d.plate && (monthFilter === 'all' || getMonthKey(t.date) === monthFilter)).length;
+          return (
+            <div key={d.id} className={`rounded-xl border border-t-[3px] border-t-[#0B193C] p-3 space-y-2 ${cardCls}`}>
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="text-xs font-bold">{d.name}</div>
+                  <div className="text-[10px] font-mono-num text-slate-400">{d.plate} &bull; {tripCount} trips</div>
+                </div>
+                <span className="text-[10px] font-mono-num font-bold text-slate-500">{inr(d.baseSalary || 17500)}/mo</span>
+              </div>
+              <div className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg border text-[11px] ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-[#F8FAFC] border-[#E2E8F0]'}`}>
+                <span className="text-slate-400 font-semibold">Adv. Balance</span>
+                <span className={`font-mono-num font-bold ${advBal > 0 ? 'text-[#D97706]' : 'text-[#059669]'}`}>{inr(advBal)}</span>
+              </div>
+              <button onClick={() => openNewPayout(d, 'Advance Paid')} className="w-full py-1.5 rounded-lg border border-[#059669]/40 text-[#059669] hover:bg-emerald-500/10 text-[10px] font-bold uppercase">
+                + Pay / Advance
+              </button>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Filter Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className={`flex items-center border rounded-lg px-2.5 h-8 flex-1 min-w-[160px] ${inputCls}`}>
+          <Search className="w-3.5 h-3.5 text-slate-400 mr-2" />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search driver, plate, trip, note..." className="w-full bg-transparent text-xs focus:outline-none" />
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <select value={driverFilter} onChange={(e) => setDriverFilter(e.target.value)} className={`h-8 px-2 rounded-lg border text-xs font-semibold ${inputCls}`}>
+            <option value="all">All Drivers</option>
+            {drivers.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+          </select>
+          <select value={monthFilter} onChange={(e) => setMonthFilter(e.target.value)} className={`h-8 px-2 rounded-lg border text-xs font-semibold ${inputCls}`}>
+            <option value="all">All Months</option>
+            {months.map((m) => <option key={m} value={m}>{getMonthLabel(m)}</option>)}
+          </select>
+          <div className={`inline-flex p-0.5 rounded-lg border ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-slate-100 border-[#E2E8F0]'}`}>
+            {['all', 'Monthly Salary', 'Trip Payment', 'Advance Paid'].map((t) => (
+              <button key={t} onClick={() => setTypeFilter(t)} className={`px-2 py-1 rounded-md text-[10px] font-bold uppercase ${typeFilter === t ? 'bg-[#0B193C] text-white' : 'text-slate-500'}`}>
+                {t === 'all' ? 'All' : t.split(' ')[0]}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Payout History Table */}
+      <div className={`rounded-xl border overflow-hidden ${cardCls}`}>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left min-w-[780px] text-xs">
+            <thead className={`text-[10px] font-bold uppercase border-b ${dark ? 'bg-[#070D19] border-[#1E293B] text-slate-400' : 'bg-[#F8FAFC] border-[#E2E8F0] text-slate-500'}`}>
+              <tr><th className="p-2">Date &amp; Time</th><th className="p-2">Driver &amp; Truck</th><th className="p-2">Type</th><th className="p-2">Trip / Month</th><th className="p-2 text-right">Gross</th><th className="p-2 text-right">Rec. &amp; Ded.</th><th className="p-2 text-right">Net Paid</th><th className="p-2">Paid By</th><th className="p-2 text-center">Actions</th></tr>
+            </thead>
+            <tbody className="divide-y divide-slate-500/15">
+              {filtered.map((p) => {
+                const dedSum = (p.deductions || []).reduce((s, x) => s + (Number(x.amount) || 0), 0);
+                const totalCut = (Number(p.advanceRecovery) || 0) + dedSum;
+                return (
+                  <tr key={p.id} className={dark ? 'hover:bg-slate-900' : 'hover:bg-slate-50/70'}>
+                    <td className="p-2 font-mono-num text-slate-500 whitespace-nowrap">
+                      <div className="font-semibold">{formatDateShort(p.date)}</div>
+                      <div className="text-[10px] text-slate-400">{p.time || '—'}</div>
+                    </td>
+                    <td className="p-2"><div className="font-bold">{p.driverName}</div><div className="text-[10px] font-mono-num text-slate-400">{p.plate}</div></td>
+                    <td className="p-2">
+                      <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${
+                        p.type === 'Monthly Salary' ? 'bg-emerald-500/15 text-[#059669]' :
+                        p.type === 'Advance Paid' ? 'bg-amber-500/15 text-[#D97706]' :
+                        'bg-blue-500/15 text-blue-500'
+                      }`}>{p.type}</span>
+                    </td>
+                    <td className="p-2 font-mono-num text-[11px]">{p.tripId || getMonthLabel(p.month || getMonthKey(p.date))}</td>
+                    <td className="p-2 text-right font-mono-num">{inr(p.grossAmount)}</td>
+                    <td className="p-2 text-right font-mono-num text-[#E11D48]">{totalCut > 0 ? `-${inr(totalCut)}` : '—'}</td>
+                    <td className="p-2 text-right font-mono-num font-bold text-[#059669]">
+                      {inr(p.netAmount)}
+                      {p.status === 'Pending' && <span className="block text-[9px] uppercase text-[#D97706]">Pending</span>}
+                    </td>
+                    <td className="p-2 text-[11px] font-semibold">{p.paidBy}</td>
+                    <td className="p-2 text-center">
+                      <div className="inline-flex items-center gap-1">
+                        <button onClick={() => setSlipPayout(p)} title="Print Slip" className="p-1 text-slate-400 hover:text-[#0B193C]"><Printer className="w-3.5 h-3.5" /></button>
+                        <button onClick={() => openEditPayout(p)} title="Edit" className="p-1 text-slate-400 hover:text-[#0B193C]"><Pencil className="w-3.5 h-3.5" /></button>
+                        {isAdmin && <button onClick={() => handleDeletePayout(p)} title="Delete" className="p-1 text-slate-400 hover:text-[#E11D48]"><Trash2 className="w-3.5 h-3.5" /></button>}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Create / Edit Driver Payout Modal */}
+      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editingPayout ? 'Edit Driver Payout' : 'New Driver Payout'} subtitle={selectedDriverObj ? `${selectedDriverObj.plate} • Base ${inr(selectedDriverObj.baseSalary)}/mo • Adv. Out: ${inr(getDriverAdvanceBalance(selectedDriverObj.id))}` : ''} dark={dark}>
+        <form onSubmit={handleSavePayout} className="space-y-2.5">
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="text-[10px] font-bold uppercase text-slate-500">Driver</label>
+              <select value={form.driverId} onChange={(e) => handleDriverChange(e.target.value)} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border ${inputCls}`}>
+                {drivers.map((d) => <option key={d.id} value={d.id}>{d.name} ({d.plate})</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="text-[10px] font-bold uppercase text-slate-500">Payment Type</label>
+              <select value={form.type} onChange={(e) => handleTypeChange(e.target.value)} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border ${inputCls}`}>
+                <option value="Monthly Salary">Monthly Salary</option>
+                <option value="Trip Payment">Trip Payment</option>
+                <option value="Advance Paid">Advance Paid</option>
+                <option value="Bonus / Incentive">Bonus / Incentive</option>
+              </select>
+            </div>
+            <div><label className="text-[10px] font-bold uppercase text-slate-500">Date</label><input type="date" required value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value, month: getMonthKey(e.target.value) })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`} /></div>
+            <div><label className="text-[10px] font-bold uppercase text-slate-500">Time</label><input type="time" required value={form.time} onChange={(e) => setForm({ ...form, time: e.target.value })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`} /></div>
+            <div>
+              <label className="text-[10px] font-bold uppercase text-slate-500">Linked Trip (Optional)</label>
+              <select value={form.tripId} onChange={(e) => setForm({ ...form, tripId: e.target.value })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`}>
+                <option value="">No Linked Trip</option>
+                {driverTrips.map((t) => <option key={t.id} value={t.id}>{t.id} ({t.origin}→{t.destination})</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="text-[10px] font-bold uppercase text-slate-500">Status</label>
+              <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border ${inputCls}`}>
+                <option value="Paid">Paid (Sync to Ledger)</option>
+                <option value="Pending">Pending</option>
+              </select>
+            </div>
+            <div>
+              <label className="text-[10px] font-bold uppercase text-slate-500">Base / Gross Amount (₹)</label>
+              <input type="number" required min="1" value={form.grossAmount} onChange={(e) => setForm({ ...form, grossAmount: e.target.value })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-mono-num font-bold rounded-lg border ${inputCls}`} />
+            </div>
+            <div>
+              <label className="text-[10px] font-bold uppercase text-[#D97706]">Advance Recovery (₹)</label>
+              <input type="number" min="0" value={form.advanceRecovery} onChange={(e) => setForm({ ...form, advanceRecovery: e.target.value })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-mono-num font-bold rounded-lg border ${inputCls}`} />
+            </div>
+          </div>
+
+          {/* Itemized Deductions Builder placed directly below Advance Recovery & Amount */}
+          <div className={`p-2.5 rounded-lg border space-y-1.5 ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-[#F8FAFC] border-[#E2E8F0]'}`}>
+            <div className="text-[10px] font-bold uppercase text-slate-500">Itemized Deductions (Diesel Shortage, Challan, Damage)</div>
+            <div className="grid grid-cols-12 gap-1.5">
+              <input value={dedNote} onChange={(e) => setDedNote(e.target.value)} placeholder="Deduction note" className={`col-span-6 px-2 py-1 text-xs rounded-md border ${inputCls}`} />
+              <input type="number" value={dedAmt} onChange={(e) => setDedAmt(e.target.value)} placeholder="₹ Amt" className={`col-span-4 px-2 py-1 text-xs font-mono-num rounded-md border ${inputCls}`} />
+              <button
+                type="button"
+                onClick={() => {
+                  if (!dedNote.trim() || !Number(dedAmt)) return;
+                  setForm({ ...form, deductions: [...(form.deductions || []), { note: dedNote.trim(), amount: Number(dedAmt) }] });
+                  setDedNote('');
+                  setDedAmt('');
+                }}
+                className="col-span-2 rounded-md bg-[#E11D48] text-white text-xs font-bold"
+              >
+                + Add
+              </button>
+            </div>
+            {(form.deductions || []).length > 0 && (
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {form.deductions.map((d, idx) => (
+                  <span key={idx} className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-rose-500/15 text-[#E11D48] text-[10px] font-bold">
+                    {d.note}: {inr(d.amount)}
+                    <button type="button" onClick={() => setForm({ ...form, deductions: form.deductions.filter((_, i) => i !== idx) })} className="hover:opacity-75">&times;</button>
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="text-[10px] font-bold uppercase text-slate-500">Paid By</label>
+              <select value={form.paidBy} onChange={(e) => setForm({ ...form, paidBy: e.target.value })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border ${inputCls}`}>
+                <option value="Company">Company (Bank)</option>
+                <option value="Anand">Anand</option>
+                <option value="Gautam">Gautam</option>
+              </select>
+            </div>
+            {form.paidBy === 'Company' && (
+              <div>
+                <label className="text-[10px] font-bold uppercase text-slate-500">Bank Account</label>
+                <select value={form.bankId} onChange={(e) => setForm({ ...form, bankId: e.target.value })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`}>
+                  {banks.map((b) => <option key={b.id} value={b.id}>{b.name} (••{b.last4})</option>)}
+                </select>
+              </div>
+            )}
+          </div>
+
+          <input value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder="Remarks / Payment Note" className={`w-full px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`} />
+
+          {/* Live Auto-Calculated Net Payout Summary */}
+          <div className={`p-3 rounded-lg border flex items-center justify-between text-xs font-bold ${dark ? 'bg-emerald-950/30 border-emerald-800/50' : 'bg-emerald-50 border-emerald-200'}`}>
+            <span className="text-slate-500">
+              {inr(form.grossAmount)} - {inr(form.advanceRecovery)} - {inr(totalDeductions)}
+            </span>
+            <span className="text-[#059669] font-display font-mono-num text-base font-extrabold">Net: {inr(netPayable)}</span>
+          </div>
+
+          <button type="submit" className="w-full py-2 rounded-lg bg-[#0B193C] text-white text-xs font-bold uppercase">Save Driver Payout &amp; Sync</button>
+        </form>
+      </Modal>
+
+      {/* Printable Salary / Payout Slip Modal */}
+      <Modal open={Boolean(slipPayout)} onClose={() => setSlipPayout(null)} title="Driver Payout / Salary Slip" dark={dark}>
+        {slipPayout && (
+          <div className="space-y-3">
+            <div className={`p-4 rounded-xl border border-dashed space-y-3 ${dark ? 'border-slate-700 bg-[#070D19]' : 'border-slate-300 bg-[#F8FAFC]'}`}>
+              <div className="flex justify-between items-start border-b border-slate-500/20 pb-2.5">
+                <div><div className="font-display text-base font-extrabold">VELTRIX GROUP</div><div className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#059669]">Driver Payroll Voucher</div></div>
+                <div className="text-right text-xs font-mono-num"><div className="font-bold">{slipPayout.id}</div><div className="text-slate-500">{formatDateShort(slipPayout.date)} {slipPayout.time}</div></div>
+              </div>
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                <div><span className="text-[10px] uppercase font-bold text-slate-400 block">Driver</span><strong>{slipPayout.driverName}</strong></div>
+                <div className="text-right"><span className="text-[10px] uppercase font-bold text-slate-400 block">Truck Plate</span><strong className="font-mono-num">{slipPayout.plate}</strong></div>
+                <div><span className="text-[10px] uppercase font-bold text-slate-400 block">Payout Type</span><strong>{slipPayout.type}</strong></div>
+                <div className="text-right"><span className="text-[10px] uppercase font-bold text-slate-400 block">Paid By</span><strong>{slipPayout.paidBy}</strong></div>
+              </div>
+              <div className="pt-2 border-t border-slate-500/20 space-y-1 text-xs">
+                <div className="flex justify-between"><span>Gross Earnings</span><strong className="font-mono-num">{inr(slipPayout.grossAmount)}</strong></div>
+                {Number(slipPayout.advanceRecovery) > 0 && <div className="flex justify-between text-[#D97706]"><span>Less Advance Recovery</span><strong className="font-mono-num">-{inr(slipPayout.advanceRecovery)}</strong></div>}
+                {(slipPayout.deductions || []).map((d, i) => (
+                  <div key={i} className="flex justify-between text-[#E11D48]"><span>Less {d.note}</span><strong className="font-mono-num">-{inr(d.amount)}</strong></div>
+                ))}
+                <div className="flex justify-between text-sm font-bold pt-2 border-t border-slate-500/20"><span>Net Payable</span><span className="text-[#059669] font-mono-num">{inr(slipPayout.netAmount)}</span></div>
+              </div>
+              <div className="grid grid-cols-2 gap-6 pt-6 text-[10px] text-slate-400 uppercase font-bold text-center">
+                <div className="border-t border-slate-400/50 pt-1">Authorized Signatory</div>
+                <div className="border-t border-slate-400/50 pt-1">Driver Signature</div>
+              </div>
+            </div>
+            <button onClick={() => window.print()} className="w-full py-2 rounded-lg bg-[#0B193C] text-white text-xs font-bold uppercase flex items-center justify-center gap-2"><Printer className="w-4 h-4" /> Print Payout Slip</button>
+          </div>
+        )}
+      </Modal>
+    </div>
+  );
+}
+
+// ============================================================================
+// 11. PROFILE SETTINGS & ADMIN MANAGE USERS MODAL
+// ============================================================================
+function DashboardView({ trips, setTrips, fleet, banks, docs, isAdmin, dark, cardCls, headingText, mutedText, showToast }) {
+  const [filterMode, setFilterMode] = useState('all');
+  const months = useMemo(() => [...new Set(trips.map((t) => getMonthKey(t.date)))].sort().reverse(), [trips]);
+  const [selectedMonth, setSelectedMonth] = useState(months[0] || '2026-12');
+  const [pendingModalOpen, setPendingModalOpen] = useState(false);
+  const [aiAnswer, setAiAnswer] = useState('');
+
+  const filteredTrips = useMemo(
+    () => (filterMode === 'month' ? trips.filter((t) => getMonthKey(t.date) === selectedMonth) : trips),
+    [trips, filterMode, selectedMonth]
+  );
+
+  const metrics = useMemo(() => {
+    const revenue = filteredTrips.reduce((s, t) => s + (Number(t.totalFare) || 0), 0);
+    const expense = filteredTrips.reduce((s, t) => s + getTripTotalExp(t), 0);
+    const profit = revenue - expense;
+    const totalTons = filteredTrips.reduce((s, t) => s + (Number(t.loadQty) || 0), 0);
+    const revPerTon = totalTons > 0 ? revenue / totalTons : 0;
+    const avgProfitPerTrip = filteredTrips.length > 0 ? profit / filteredTrips.length : 0;
+    const fuel = filteredTrips.reduce((s, t) => s + (t.expenses || []).filter((e) => /diesel|fuel/i.test(e.category)).reduce((a, b) => a + Number(b.amount || 0), 0), 0);
+    const margin = revenue > 0 ? (profit / revenue) * 100 : 0;
+    const fuelRatio = revenue > 0 ? (fuel / revenue) * 100 : 0;
+    const pendingTrips = trips.filter((t) => getTripPending(t) > 0);
+    const totalPending = pendingTrips.reduce((s, t) => s + getTripPending(t), 0);
+    const totalBank = banks.reduce((s, b) => s + (Number(b.balance) || 0), 0);
+    const coveragePct = totalPending > 0 ? Math.round((totalBank / totalPending) * 100) : 100;
+    const activeTrucks = fleet.filter((f) => f.status !== 'maintenance').length;
+    const idleTrucks = fleet.filter((f) => f.status === 'active').length;
+
+    const catTotals = {};
+    filteredTrips.forEach((t) => (t.expenses || []).forEach((e) => {
+      const k = (e.category || 'OTHER').toUpperCase();
+      catTotals[k] = (catTotals[k] || 0) + (Number(e.amount) || 0);
+    }));
+    const catPie = Object.entries(catTotals).sort((a, b) => b[1] - a[1]).map(([name, value]) => ({ name, value }));
+
+    const byRoute = {}, byClient = {};
+    filteredTrips.forEach((t) => {
+      const route = `${t.origin} → ${t.destination}`;
+      const p = (Number(t.totalFare) || 0) - getTripTotalExp(t);
+      byRoute[route] = byRoute[route] || { route, client: t.client, trips: 0, rev: 0, profit: 0 };
+      byRoute[route].trips += 1; byRoute[route].rev += Number(t.totalFare) || 0; byRoute[route].profit += p;
+
+      byClient[t.client] = byClient[t.client] || { client: t.client, profit: 0, pending: 0, trips: 0 };
+      byClient[t.client].profit += p; byClient[t.client].pending += getTripPending(t); byClient[t.client].trips += 1;
+    });
+
+    const routeMatrix = Object.values(byRoute).sort((a, b) => b.profit - a.profit);
+    const topRoute = routeMatrix[0];
+    const topClient = Object.values(byClient).sort((a, b) => b.profit - a.profit)[0];
+    const topDebtor = Object.values(byClient).sort((a, b) => b.pending - a.pending)[0];
+    const lossTrips = filteredTrips.filter((t) => (Number(t.totalFare) || 0) - getTripTotalExp(t) < 0);
+
+    const healthScore = Math.min(
+      100,
+      Math.max(35, Math.round(Math.min(40, (margin / 65) * 40) + (fuelRatio <= 30 ? 30 : 18) + (coveragePct >= 100 ? 20 : 10) + (lossTrips.length === 0 ? 10 : 0)))
+    );
+
+    const alerts = [];
+    if (lossTrips.length > 0) alerts.push({ tone: 'rose', text: `${lossTrips.length} loss-making trip(s) detected.` });
+    if (fuelRatio > 35) alerts.push({ tone: 'amber', text: `Fuel ratio at ${fuelRatio.toFixed(1)}% (target ≤35%).` });
+    if (topDebtor && topDebtor.pending > 0) alerts.push({ tone: 'amber', text: `Top Debtor: ${topDebtor.client} owes ${inr(topDebtor.pending)}.` });
+    if (idleTrucks > 0) alerts.push({ tone: 'slate', text: `${idleTrucks} truck(s) currently idle/available for dispatch.` });
+    if (alerts.length === 0) alerts.push({ tone: 'emerald', text: 'All corridors profitable and collections healthy.' });
+
+    return {
+      revenue, expense, profit, revPerTon, avgProfitPerTrip, fuel, margin, fuelRatio,
+      pendingTrips, totalPending, totalBank, coveragePct, activeTrucks, idleTrucks,
+      catPie, routeMatrix, topRoute, topClient, topDebtor, healthScore, alerts
+    };
+  }, [filteredTrips, trips, banks, fleet]);
+
+  const composedData = useMemo(() => {
+    const byMonth = {};
+    trips.forEach((t) => {
+      const mk = getMonthKey(t.date);
+      if (!byMonth[mk]) byMonth[mk] = { name: getMonthLabel(mk).split(' ')[0], Revenue: 0, Expense: 0, Profit: 0 };
+      const rev = Number(t.totalFare) || 0;
+      const exp = getTripTotalExp(t);
+      byMonth[mk].Revenue += rev;
+      byMonth[mk].Expense += exp;
+      byMonth[mk].Profit += rev - exp;
+    });
+    return Object.entries(byMonth).sort((a, b) => a[0].localeCompare(b[0])).map(([, v]) => v);
+  }, [trips]);
+
+  const handleAskAi = (topic) => {
+    if (topic === 'route') setAiAnswer(metrics.topRoute ? `Best Route: ${metrics.topRoute.route} generated ${inr(metrics.topRoute.profit)} profit across ${metrics.topRoute.trips} trip(s).` : 'No route data.');
+    else if (topic === 'collect') setAiAnswer(metrics.totalPending > 0 && metrics.topDebtor ? `Top Pending Client: Follow up with ${metrics.topDebtor.client} for ${inr(metrics.topDebtor.pending)} due.` : 'All bills are settled.');
+    else if (topic === 'save') setAiAnswer(`Current margin is ${metrics.margin.toFixed(1)}% with fuel at ${metrics.fuelRatio.toFixed(1)}%. Prioritize ${metrics.topRoute?.route || 'top coal corridors'} and dispatch ${metrics.idleTrucks} idle truck(s).`);
+    else setAiAnswer(`Cash Health: Bank liquidity is ${inr(metrics.totalBank)} vs ${inr(metrics.totalPending)} receivables (${metrics.coveragePct}% coverage).`);
+  };
+
+  const gaugeCirc = 2 * Math.PI * 20;
+  const gaugeOffset = gaugeCirc - (metrics.healthScore / 100) * gaugeCirc;
+
+  return (
+    <div className="space-y-4">
+      {/* Header Strip */}
+      <div className={`rounded-xl border border-t-[3px] border-t-[#0B193C] p-4 flex flex-wrap items-center justify-between gap-3 ${cardCls}`}>
+        <div>
+          <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.18em] text-[#059669] mb-0.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#10B981]" /> Executive Telemetry Live
+          </div>
+          <h1 className={`font-display text-lg font-extrabold tracking-tight ${headingText}`}>Command Center</h1>
+          <p className={`text-[11px] ${mutedText}`}>Real-time coal &amp; FTL revenue intelligence, bank liquidity &amp; AI fleet advisor.</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className={`inline-flex p-0.5 rounded-lg border ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-slate-100 border-[#E2E8F0]'}`}>
+            {['all', 'month'].map((m) => (
+              <button key={m} onClick={() => setFilterMode(m)} className={`px-2.5 py-1 rounded-md text-[10px] font-bold uppercase ${filterMode === m ? 'bg-[#0B193C] text-white' : 'text-slate-500'}`}>
+                {m === 'all' ? 'All Time' : 'Month-Wise'}
+              </button>
+            ))}
+          </div>
+          {filterMode === 'month' && (
+            <select value={selectedMonth} onChange={(e) => setSelectedMonth(e.target.value)} className={`h-8 px-2.5 rounded-lg border text-[11px] font-semibold ${dark ? 'bg-[#070D19] border-[#1E293B] text-white' : 'bg-white border-[#E2E8F0] text-[#0B193C]'}`}>
+              {months.map((m) => <option key={m} value={m}>{getMonthLabel(m)}</option>)}
+            </select>
+          )}
+          <button onClick={() => { downloadCSV('veltrix-report.csv', ['TripID', 'Date', 'Plate', 'Client', 'Fare', 'Expense', 'Profit'], filteredTrips.map((t) => [t.id, t.date, t.plate, t.client, t.totalFare, getTripTotalExp(t), t.totalFare - getTripTotalExp(t)])); showToast('Report CSV exported'); }} className={`h-8 px-2.5 rounded-lg border text-[11px] font-semibold flex items-center gap-1.5 ${dark ? 'bg-[#070D19] border-[#1E293B] text-slate-200' : 'bg-white border-[#E2E8F0] text-[#0B193C]'}`}>
+            <Download className="w-3.5 h-3.5" /> CSV
+          </button>
+          <button onClick={() => window.print()} className="h-8 px-2.5 rounded-lg bg-[#0B193C] text-white text-[11px] font-semibold flex items-center gap-1.5">
+            <Printer className="w-3.5 h-3.5" /> Print
+          </button>
+        </div>
+      </div>
+
+      {/* 6 Executive KPI Cards */}
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5">
+        <div className={`rounded-xl border p-3 ${cardCls}`}>
+          <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-500">
+            <span>Total Revenue</span><IndianRupee className="w-3.5 h-3.5 text-slate-400" />
+          </div>
+          <div className={`font-display font-mono-num text-base font-extrabold mt-1 ${headingText}`}>{inr(metrics.revenue)}</div>
+          <div className="text-[10px] text-slate-400 mt-0.5 font-mono-num">{inr(metrics.revPerTon)}/MT avg</div>
+        </div>
+
+        <div className={`rounded-xl border p-3 ${cardCls}`}>
+          <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-500">
+            <span>Net Profit</span><TrendingUp className="w-3.5 h-3.5 text-[#059669]" />
+          </div>
+          <div className="font-display font-mono-num text-base font-extrabold mt-1 text-[#059669]">{inr(metrics.profit)}</div>
+          <div className="inline-block mt-0.5 px-1.5 py-0.2 rounded text-[9px] font-bold bg-emerald-500/15 text-[#059669] font-mono-num">{metrics.margin.toFixed(1)}% margin</div>
+        </div>
+
+        <button onClick={() => setPendingModalOpen(true)} className={`text-left rounded-xl border border-l-[3px] border-l-[#D97706] p-3 transition-colors ${dark ? 'hover:bg-slate-900' : 'hover:bg-amber-50/40'} ${cardCls}`}>
+          <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[#D97706]">
+            <span>Receivables</span><Wallet className="w-3.5 h-3.5 text-[#D97706]" />
+          </div>
+          <div className="font-display font-mono-num text-base font-extrabold mt-1 text-[#D97706]">{inr(metrics.totalPending)}</div>
+          <div className="text-[10px] text-slate-400 mt-0.5">{metrics.pendingTrips.length} open &bull; Tap audit</div>
+        </button>
+
+        <div className={`rounded-xl border p-3 ${cardCls}`}>
+          <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-500">
+            <span>Fleet Util.</span><Truck className="w-3.5 h-3.5 text-slate-400" />
+          </div>
+          <div className={`font-display font-mono-num text-base font-extrabold mt-1 ${headingText}`}>{metrics.activeTrucks}/{fleet.length}</div>
+          <div className="text-[10px] text-slate-400 mt-0.5">{metrics.idleTrucks} idle / available</div>
+        </div>
+
+        <div className={`rounded-xl border p-3 ${cardCls}`}>
+          <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-500">
+            <span>Bank Liquidity</span><Landmark className="w-3.5 h-3.5 text-[#059669]" />
+          </div>
+          <div className="font-display font-mono-num text-base font-extrabold mt-1 text-[#059669]">{inr(metrics.totalBank)}</div>
+          <div className="text-[10px] text-slate-400 mt-0.5 font-mono-num">{metrics.coveragePct}% due cover</div>
+        </div>
+
+        <div className={`rounded-xl border p-3 ${cardCls}`}>
+          <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-500">
+            <span>Avg / Trip</span><Activity className="w-3.5 h-3.5 text-slate-400" />
+          </div>
+          <div className={`font-display font-mono-num text-base font-extrabold mt-1 ${headingText}`}>{inr(metrics.avgProfitPerTrip)}</div>
+          <div className="text-[10px] text-slate-400 mt-0.5">{filteredTrips.length} trips in view</div>
+        </div>
+      </div>
+
+      {/* Composed Analytics + Informative Expense Mix */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5">
+        <section className={`lg:col-span-7 rounded-xl border p-4 ${cardCls}`}>
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Monthly Revenue vs Expense &amp; Net Profit</h2>
+            <div className="flex items-center gap-3 text-[10px] font-semibold text-slate-400">
+              <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-xs bg-[#0B193C]" />Rev</span>
+              <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-xs bg-slate-400" />Exp</span>
+              <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#059669]" />Profit</span>
+            </div>
+          </div>
+          <div className="h-60 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <ComposedChart data={composedData}>
+                <CartesianGrid strokeDasharray="3 3" stroke={dark ? '#1E293B' : '#E2E8F0'} vertical={false} />
+                <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#64748B' }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fontSize: 10, fill: '#64748B' }} axisLine={false} tickLine={false} tickFormatter={(v) => `₹${Math.round(v / 1000)}k`} />
+                <Tooltip formatter={(v) => inr(v)} contentStyle={{ borderRadius: 8, background: dark ? '#0F172A' : '#fff', borderColor: dark ? '#1E293B' : '#E2E8F0', fontSize: 11 }} />
+                <Bar dataKey="Revenue" fill="#0B193C" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="Expense" fill="#94A3B8" radius={[4, 4, 0, 0]} />
+                <Line type="monotone" dataKey="Profit" stroke="#059669" strokeWidth={2.5} dot={{ r: 3.5, fill: '#059669' }} />
+              </ComposedChart>
+            </ResponsiveContainer>
+          </div>
+        </section>
+
+        {/* Informative Expense Mix Donut + Progress Bars */}
+        <section className={`lg:col-span-5 rounded-xl border p-4 flex flex-col ${cardCls}`}>
+          <div className="flex items-center justify-between mb-1">
+            <h2 className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Expense Mix Breakdown</h2>
+            <span className="text-[10px] font-mono-num font-bold text-slate-400">{metrics.catPie.length} categories</span>
+          </div>
+          {metrics.catPie.length === 0 ? (
+            <div className="flex-1 flex items-center justify-center text-xs text-slate-400 h-56">No expenses logged</div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center flex-1">
+              <div className="relative h-44 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie data={metrics.catPie} dataKey="value" nameKey="name" innerRadius={48} outerRadius={70} paddingAngle={2} stroke="none">
+                      {metrics.catPie.map((_, i) => <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />)}
+                    </Pie>
+                    <Tooltip
+                      formatter={(v, name) => {
+                        const pct = metrics.expense > 0 ? ((v / metrics.expense) * 100).toFixed(1) : '0.0';
+                        return [`${inr(v)} (${pct}%)`, name];
+                      }}
+                      contentStyle={{ borderRadius: 8, background: dark ? '#0F172A' : '#fff', borderColor: dark ? '#1E293B' : '#E2E8F0', fontSize: 11 }}
+                    />
+                  </PieChart>
+                </ResponsiveContainer>
+                <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                  <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Total Spend</span>
+                  <span className={`font-display font-mono-num text-sm font-extrabold ${headingText}`}>{inr(metrics.expense)}</span>
+                </div>
+              </div>
+
+              <div className="space-y-2 max-h-48 overflow-y-auto vt-scroll pr-1">
+                {metrics.catPie.map((item, i) => {
+                  const pct = metrics.expense > 0 ? ((item.value / metrics.expense) * 100).toFixed(0) : 0;
+                  return (
+                    <div key={item.name} className="space-y-1">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="flex items-center gap-1.5 font-semibold truncate">
+                          <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: CHART_COLORS[i % CHART_COLORS.length] }} />
+                          <span className="truncate">{item.name}</span>
+                        </span>
+                        <span className="font-mono-num font-bold shrink-0 ml-2">
+                          {inr(item.value)} <span className="text-slate-400 font-medium">({pct}%)</span>
+                        </span>
+                      </div>
+                      <div className={`w-full h-1.5 rounded-full overflow-hidden ${dark ? 'bg-slate-800' : 'bg-slate-100'}`}>
+                        <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: CHART_COLORS[i % CHART_COLORS.length] }} />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* Veltrix AI Advisor Pro Engine */}
+      <section className={`rounded-xl border border-t-[3px] border-t-[#059669] p-4 space-y-3 ${cardCls}`}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${dark ? 'bg-emerald-950/60 text-emerald-400' : 'bg-emerald-50 text-[#059669]'}`}><Sparkles className="w-4 h-4" /></div>
+            <div>
+              <h2 className="font-display text-sm font-bold flex items-center gap-2">Veltrix AI Advisor <span className="text-[9px] font-bold uppercase bg-[#059669] text-white px-2 py-0.5 rounded">Pro Engine</span></h2>
+              <p className={`text-[11px] ${mutedText}`}>Automated health score, margin diagnostics &amp; action alerts</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-3">
+            <div className="relative w-11 h-11">
+              <svg className="w-11 h-11 -rotate-90" viewBox="0 0 48 48">
+                <circle cx="24" cy="24" r="20" fill="none" stroke={dark ? '#1E293B' : '#E2E8F0'} strokeWidth="4" />
+                <circle cx="24" cy="24" r="20" fill="none" stroke="#059669" strokeWidth="4" strokeLinecap="round" strokeDasharray={gaugeCirc} strokeDashoffset={gaugeOffset} />
+              </svg>
+              <span className="absolute inset-0 flex items-center justify-center font-mono-num text-xs font-extrabold">{metrics.healthScore}</span>
+            </div>
+            <button onClick={() => showToast('AI Deep Audit refreshed')} className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold flex items-center gap-1 ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-white border-[#E2E8F0]'}`}>
+              <RefreshCw className="w-3 h-3" /> Audit
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
+          <div className={`p-2.5 rounded-lg border ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-[#F8FAFC] border-[#E2E8F0]'}`}>
+            <span className="text-[9px] font-bold uppercase text-slate-400">Profit Margin</span>
+            <div className="font-mono-num text-sm font-bold text-[#059669] mt-0.5">{metrics.margin.toFixed(1)}%</div>
+          </div>
+          <div className={`p-2.5 rounded-lg border ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-[#F8FAFC] border-[#E2E8F0]'}`}>
+            <span className="text-[9px] font-bold uppercase text-slate-400">Fuel / Freight</span>
+            <div className="font-mono-num text-sm font-bold text-[#D97706] mt-0.5">{metrics.fuelRatio.toFixed(1)}%</div>
+          </div>
+          <div className={`p-2.5 rounded-lg border ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-[#F8FAFC] border-[#E2E8F0]'}`}>
+            <span className="text-[9px] font-bold uppercase text-slate-400">Top Client</span>
+            <div className="text-xs font-bold truncate mt-0.5">{metrics.topClient?.client || '—'}</div>
+          </div>
+          <div className={`p-2.5 rounded-lg border ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-[#F8FAFC] border-[#E2E8F0]'}`}>
+            <span className="text-[9px] font-bold uppercase text-slate-400">Bank Coverage</span>
+            <div className="font-mono-num text-sm font-bold text-[#059669] mt-0.5">{metrics.coveragePct}%</div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+          {metrics.alerts.map((a, idx) => (
+            <div key={idx} className={`px-3 py-2 rounded-lg border-l-[3px] text-xs font-medium ${
+              a.tone === 'rose' ? 'border-l-[#E11D48] bg-rose-500/10' :
+              a.tone === 'amber' ? 'border-l-[#D97706] bg-amber-500/10' :
+              a.tone === 'emerald' ? 'border-l-[#059669] bg-emerald-500/10' :
+              (dark ? 'border-l-slate-500 bg-[#070D19]' : 'border-l-slate-400 bg-slate-50')
+            }`}>
+              {a.text}
+            </div>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-500/15">
+          <span className="text-[10px] font-bold uppercase text-slate-400">Ask AI:</span>
+          {[{ id: 'route', l: 'Best Route?' }, { id: 'collect', l: 'Who Owes Most?' }, { id: 'save', l: 'How to Increase Profit?' }, { id: 'cash', l: 'Cash Health?' }].map((c) => (
+            <button key={c.id} onClick={() => handleAskAi(c.id)} className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border ${dark ? 'bg-[#070D19] border-[#1E293B] hover:border-emerald-500' : 'bg-white border-[#E2E8F0] hover:border-[#0B193C]'}`}>
+              {c.l}
+            </button>
+          ))}
+        </div>
+        {aiAnswer && <div className={`p-2.5 rounded-lg border text-xs font-medium ${dark ? 'bg-emerald-950/30 border-emerald-800/50 text-emerald-300' : 'bg-emerald-50/70 border-emerald-200 text-[#0B193C]'}`}>{aiAnswer}</div>}
+      </section>
+
+      {/* Route & Client Profitability Matrix + Live Operational Feed */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5">
+        <section className={`lg:col-span-7 rounded-xl border p-4 ${cardCls}`}>
+          <h2 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2.5">Route &amp; Client Profitability Matrix</h2>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs min-w-[420px]">
+              <thead className={`text-[10px] font-bold uppercase border-b ${dark ? 'border-[#1E293B] text-slate-400' : 'border-[#E2E8F0] text-slate-500'}`}>
+                <tr><th className="pb-2">Corridor</th><th className="pb-2">Client</th><th className="pb-2 text-right">Trips</th><th className="pb-2 text-right">Revenue</th><th className="pb-2 text-right">Net Profit</th></tr>
+              </thead>
+              <tbody className="divide-y divide-slate-500/15">
+                {metrics.routeMatrix.map((r) => (
+                  <tr key={r.route}>
+                    <td className="py-2 font-bold">{r.route}</td>
+                    <td className="py-2 text-slate-400">{r.client}</td>
+                    <td className="py-2 text-right font-mono-num">{r.trips}</td>
+                    <td className="py-2 text-right font-mono-num">{inr(r.rev)}</td>
+                    <td className="py-2 text-right font-mono-num font-bold text-[#059669]">{inr(r.profit)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section className={`lg:col-span-5 rounded-xl border p-4 ${cardCls}`}>
+          <h2 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">Live Operational Feed</h2>
+          <div className="divide-y divide-slate-500/15">
+            {filteredTrips.slice(0, 5).map((t) => {
+              const p = getTripPending(t);
+              return (
+                <div key={t.id} className="py-2 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold font-mono-num truncate">{t.plate} &bull; <span className="text-slate-400">{t.id}</span></div>
+                    <div className="text-[11px] text-slate-400 truncate">{t.client} &bull; {t.origin} → {t.destination}</div>
+                  </div>
+                  <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase whitespace-nowrap font-mono-num ${p > 0 ? 'bg-amber-500/15 text-[#D97706]' : 'bg-emerald-500/15 text-[#059669]'}`}>
+                    {p > 0 ? `DUE ${inr(p)}` : 'PAID'}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      </div>
+
+      {/* Pending Collections Modal */}
+      <Modal open={pendingModalOpen} onClose={() => setPendingModalOpen(false)} title="Pending Collections Audit" dark={dark}>
+        <div className="space-y-2">
+          {metrics.pendingTrips.length === 0 ? (
+            <div className="text-center text-xs text-slate-400 py-8">All trips are fully settled.</div>
+          ) : (
+            metrics.pendingTrips.map((t) => (
+              <div key={t.id} className={`p-3 rounded-lg border flex items-center justify-between gap-3 ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-[#F8FAFC] border-[#E2E8F0]'}`}>
+                <div>
+                  <div className="text-xs font-bold font-mono-num">{t.plate} &bull; {t.id}</div>
+                  <div className="text-[11px] text-slate-500">{t.client} &bull; {t.origin} → {t.destination}</div>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <div className="text-right">
+                    <div className="text-xs font-bold text-[#D97706] font-mono-num">{inr(getTripPending(t))}</div>
+                    <div className="text-[10px] text-slate-400 font-mono-num">Fare {inr(t.totalFare)}</div>
+                  </div>
+                  {isAdmin && (
+                    <button onClick={() => { setTrips((prev) => prev.map((x) => (x.id === t.id ? { ...x, paymentReceived: true } : x))); showToast(`${t.id} marked PAID`); }} className="px-2.5 py-1 rounded-md bg-[#059669] text-white text-[10px] font-bold uppercase">
+                      Mark Paid
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      </Modal>
+    </div>
+  );
+}
+
+// ============================================================================
+// 5. TRIP LOGS (TWO-WAY SYNCED WITH FINANCIAL LEDGER & BANKS)
+// ============================================================================
+function TripsView({ trips, setTrips, setLedger, banks, setBanks, isAdmin, dark, cardCls, headingText, mutedText, inputCls, askPin, showToast }) {
+  const [viewMode, setViewMode] = useState('cards');
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [monthFilter, setMonthFilter] = useState('all');
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingTrip, setEditingTrip] = useState(null);
+  const [invoiceTrip, setInvoiceTrip] = useState(null);
+  const [expCat, setExpCat] = useState('Diesel Expense');
+  const [expAmt, setExpAmt] = useState('');
+  const [payAmt, setPayAmt] = useState('');
+  const [payNote, setPayNote] = useState('');
+
+  const months = useMemo(() => [...new Set(trips.map((t) => getMonthKey(t.date)))].sort().reverse(), [trips]);
+
+  const [form, setForm] = useState({
+    plate: '', status: 'ongoing', date: '2026-12-30', challanNo: '', client: '',
+    origin: 'JAMPALI', destination: 'BALCO', material: 'COAL', ratePerTon: 770,
+    loadQty: 32, advancePayment: 0, days: 1, paymentReceived: false, expenses: [], payments: []
+  });
+
+  const filtered = useMemo(() => trips.filter((t) => {
+    if (monthFilter !== 'all' && getMonthKey(t.date) !== monthFilter) return false;
+    const paid = t.paymentReceived || getTripPending(t) === 0;
+    if (statusFilter === 'ongoing' && t.status !== 'ongoing') return false;
+    if (statusFilter === 'completed' && t.status !== 'completed') return false;
+    if (statusFilter === 'unpaid' && paid) return false;
+    const q = search.trim().toLowerCase();
+    return !q || `${t.id} ${t.plate} ${t.client} ${t.challanNo} ${t.origin} ${t.destination}`.toLowerCase().includes(q);
+  }), [trips, monthFilter, statusFilter, search]);
+
+  const handleSave = (e) => {
+    e.preventDefault();
+    if (form.paymentReceived && !form.challanNo.trim()) {
+      return showToast('Challan No. is mandatory to mark Paid', 'danger');
+    }
+    const totalFare = (Number(form.ratePerTon) || 0) * (Number(form.loadQty) || 0);
+    const id = editingTrip ? editingTrip.id : `DEC26${String(trips.length + 1).padStart(2, '0')}`;
+    const savedTrip = { ...form, id, totalFare, plate: form.plate.toUpperCase(), client: form.client.toUpperCase(), challanNo: form.challanNo.toUpperCase() };
+
+    if (editingTrip) {
+      setTrips((prev) => prev.map((t) => (t.id === editingTrip.id ? savedTrip : t)));
+      setLedger((prev) => {
+        const keep = prev.filter((l) => !(l.tripId === id && l.source === 'Trip' && l.type === 'expense'));
+        const syncedExps = (savedTrip.expenses || []).map((ex, i) => ({
+          id: ex.id || `TEXP-${id}-${i}`,
+          date: savedTrip.date,
+          time: formatTimeNow(),
+          tripId: id,
+          vehicle: savedTrip.plate,
+          type: 'expense',
+          category: String(ex.category || 'OTHER').toUpperCase(),
+          desc: `${ex.category} (${savedTrip.client})`,
+          amount: Number(ex.amount) || 0,
+          paidBy: 'Company',
+          bankId: banks[0]?.id || '',
+          source: 'Trip'
+        }));
+        return [...syncedExps, ...keep];
+      });
+      showToast(`Trip ${id} updated & synced`);
+    } else {
+      setTrips((prev) => [{ ...savedTrip, distance: 215, fuelLitres: 54, idleHours: 1.0 }, ...prev]);
+      if (Number(savedTrip.advancePayment) > 0) {
+        const adv = Number(savedTrip.advancePayment);
+        const bankId = banks[1]?.id || banks[0]?.id || '';
+        setLedger((prev) => [{
+          id: 'L-ADV-' + Date.now(), date: savedTrip.date, time: formatTimeNow(), tripId: id, vehicle: savedTrip.plate,
+          type: 'income', category: 'ADVANCE', desc: `Trip advance from ${savedTrip.client}`,
+          amount: adv, paidBy: 'Company', bankId, source: 'Trip'
+        }, ...prev]);
+        if (bankId) setBanks((p) => p.map((b) => (b.id === bankId ? { ...b, balance: b.balance + adv } : b)));
+      }
+      showToast(`Trip ${id} created & synced`);
+    }
+    setModalOpen(false);
+  };
+
+  return (
+    <div className="space-y-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 className={`font-display text-lg font-extrabold tracking-tight ${headingText}`}>Trip Logs</h1>
+          <p className={`text-[11px] ${mutedText}`}>Dispatch, challan tracking &amp; freight profitability</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <div className={`inline-flex p-0.5 rounded-lg border ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-white border-[#E2E8F0]'}`}>
+            <button onClick={() => setViewMode('cards')} className={`p-1.5 rounded-md ${viewMode === 'cards' ? 'bg-[#0B193C] text-white' : 'text-slate-400'}`}><LayoutGrid className="w-3.5 h-3.5" /></button>
+            <button onClick={() => setViewMode('table')} className={`p-1.5 rounded-md ${viewMode === 'table' ? 'bg-[#0B193C] text-white' : 'text-slate-400'}`}><TableIcon className="w-3.5 h-3.5" /></button>
+          </div>
+          <button onClick={() => { downloadCSV('veltrix-trips.csv', ['ID', 'Date', 'Plate', 'Client', 'From', 'To', 'Fare', 'Pending', 'Profit'], filtered.map((t) => [t.id, t.date, t.plate, t.client, t.origin, t.destination, t.totalFare, getTripPending(t), t.totalFare - getTripTotalExp(t)])); showToast('Trips CSV exported'); }} className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1 ${cardCls}`}>
+            <Download className="w-3.5 h-3.5" /> CSV
+          </button>
+          <button onClick={() => { setEditingTrip(null); setForm({ plate: 'CG13BC0148', status: 'ongoing', date: '2026-12-30', challanNo: '', client: 'BALCO', origin: 'JAMPALI', destination: 'BALCO', material: 'COAL', ratePerTon: 770, loadQty: 32, advancePayment: 0, days: 1, paymentReceived: false, expenses: [], payments: [] }); setModalOpen(true); }} className="px-3 py-1.5 rounded-lg bg-[#0B193C] text-white text-xs font-semibold flex items-center gap-1">
+            <Plus className="w-3.5 h-3.5" /> Create Trip
+          </button>
+        </div>
+      </div>
+
+      {/* KPI Strip */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
+        <div className={`rounded-xl border p-3 ${cardCls}`}><div className="text-[10px] font-bold uppercase text-slate-400">Total Trips</div><div className={`font-display font-mono-num text-lg font-extrabold ${headingText}`}>{filtered.length}</div></div>
+        <div className={`rounded-xl border p-3 ${cardCls}`}><div className="text-[10px] font-bold uppercase text-slate-400">Ongoing</div><div className="font-display font-mono-num text-lg font-extrabold text-[#059669]">{filtered.filter((t) => t.status === 'ongoing').length}</div></div>
+        <div className={`rounded-xl border p-3 ${cardCls}`}><div className="text-[10px] font-bold uppercase text-slate-400">Completed</div><div className="font-display font-mono-num text-lg font-extrabold text-[#059669]">{filtered.filter((t) => t.status === 'completed').length}</div></div>
+        <div className={`rounded-xl border p-3 ${cardCls}`}><div className="text-[10px] font-bold uppercase text-slate-400">Outstanding</div><div className="font-display font-mono-num text-lg font-extrabold text-[#D97706]">{inr(filtered.reduce((s, t) => s + getTripPending(t), 0))}</div></div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className={`flex items-center border rounded-lg px-2.5 h-8 flex-1 min-w-[180px] ${inputCls}`}>
+          <Search className="w-3.5 h-3.5 text-slate-400 mr-2" />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search trip ID, truck, client, challan..." className="w-full bg-transparent text-xs focus:outline-none" />
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className={`inline-flex p-0.5 rounded-lg border ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-slate-100 border-[#E2E8F0]'}`}>
+            {['all', 'ongoing', 'completed', 'unpaid'].map((f) => (
+              <button key={f} onClick={() => setStatusFilter(f)} className={`px-2.5 py-1 rounded-md text-[10px] font-bold uppercase ${statusFilter === f ? 'bg-[#0B193C] text-white' : 'text-slate-500'}`}>{f}</button>
+            ))}
+          </div>
+          <select value={monthFilter} onChange={(e) => setMonthFilter(e.target.value)} className={`h-8 px-2.5 rounded-lg border text-xs font-semibold ${inputCls}`}>
+            <option value="all">All Months</option>
+            {months.map((m) => <option key={m} value={m}>{getMonthLabel(m)}</option>)}
+          </select>
+        </div>
+      </div>
+
+      {viewMode === 'cards' ? (
+        <div className="space-y-2.5">
+          {filtered.map((t) => {
+            const exp = getTripTotalExp(t);
+            const pending = getTripPending(t);
+            const isPaid = t.paymentReceived || pending === 0;
+            return (
+              <div key={t.id} className={`rounded-xl border border-l-[3px] ${isPaid ? 'border-l-[#059669]' : 'border-l-[#D97706]'} p-3.5 space-y-2.5 ${cardCls}`}>
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                      <span className={`px-2 py-0.5 rounded text-[9px] font-bold uppercase ${t.status === 'ongoing' ? 'bg-blue-500/15 text-blue-500' : 'bg-[#059669] text-white'}`}>{t.status}</span>
+                      <span className={`px-2 py-0.5 rounded text-[9px] font-mono-num font-bold border ${dark ? 'bg-slate-800 border-slate-700' : 'bg-[#F8FAFC] border-[#E2E8F0]'}`}>{t.id}</span>
+                      {isPaid && <span className="px-2 py-0.5 rounded text-[9px] font-bold bg-emerald-500/15 text-[#059669]">PAID</span>}
+                    </div>
+                    <h3 className="font-mono-num text-sm font-bold">{t.plate}</h3>
+                    <div className={`text-[11px] font-medium ${mutedText}`}>{t.client} &bull; <span className="font-mono-num">Challan #{t.challanNo || '—'}</span> &bull; {t.material}</div>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-[10px] font-bold uppercase text-slate-400">Total Fare</div>
+                    <div className={`font-display font-mono-num text-base font-extrabold ${headingText}`}>{inr(t.totalFare)}</div>
+                  </div>
+                </div>
+
+                <div className={`flex items-center justify-between rounded-lg border px-3 py-1.5 ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-[#F8FAFC] border-[#E2E8F0]'}`}>
+                  <div><div className="text-[9px] font-bold uppercase text-slate-400">From</div><div className="text-xs font-bold">{t.origin}</div></div>
+                  <div className="text-center"><ArrowRight className="w-3.5 h-3.5 mx-auto text-slate-400" /><span className="text-[10px] font-mono-num text-slate-400">{formatDateShort(t.date)} &bull; {t.days}D</span></div>
+                  <div className="text-right"><div className="text-[9px] font-bold uppercase text-slate-400">To</div><div className="text-xs font-bold">{t.destination}</div></div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-500/15">
+                  <div className="grid grid-cols-4 gap-3 text-xs">
+                    <div><div className="text-[9px] font-bold uppercase text-slate-400">Expense</div><div className="font-mono-num font-bold text-[#E11D48]">{inr(exp)}</div></div>
+                    <div><div className="text-[9px] font-bold uppercase text-slate-400">Paid</div><div className="font-mono-num font-bold text-[#059669]">{inr(getTripTotalPaid(t))}</div></div>
+                    <div><div className="text-[9px] font-bold uppercase text-slate-400">Pending</div><div className="font-mono-num font-bold text-[#D97706]">{inr(pending)}</div></div>
+                    <div><div className="text-[9px] font-bold uppercase text-slate-400">Net Profit</div><div className="font-mono-num font-bold text-[#059669]">{inr(t.totalFare - exp)}</div></div>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button onClick={() => setInvoiceTrip(t)} title="Freight Memo" className={`p-1.5 rounded-md border ${dark ? 'border-slate-700' : 'border-[#E2E8F0] text-[#0B193C]'}`}><Printer className="w-3.5 h-3.5" /></button>
+                    {t.status === 'ongoing' && <button onClick={() => { setTrips((p) => p.map((x) => (x.id === t.id ? { ...x, status: 'completed' } : x))); showToast(`${t.id} completed`); }} title="Mark Complete" className="p-1.5 rounded-md border border-emerald-500/30 text-[#059669]"><CheckCircle2 className="w-3.5 h-3.5" /></button>}
+                    {!isPaid && isAdmin && <button onClick={() => { if (!t.challanNo) { showToast('Challan No. required to mark Paid', 'danger'); setEditingTrip(t); setForm({ ...t }); setModalOpen(true); return; } setTrips((p) => p.map((x) => (x.id === t.id ? { ...x, paymentReceived: true } : x))); showToast(`${t.id} marked PAID`); }} title="Mark Paid" className="p-1.5 rounded-md border border-emerald-500/30 text-[#059669]"><BadgeCheck className="w-3.5 h-3.5" /></button>}
+                    <button onClick={() => { setEditingTrip(t); setForm({ ...t }); setModalOpen(true); }} title="Edit Trip" className={`p-1.5 rounded-md border ${dark ? 'border-slate-700' : 'border-[#E2E8F0] text-[#0B193C]'}`}><Pencil className="w-3.5 h-3.5" /></button>
+                    {isAdmin && <button onClick={() => askPin('Delete Trip?', `Delete ${t.id} (${t.plate}) & synced ledger entries?`, () => { setTrips((p) => p.filter((x) => x.id !== t.id)); setLedger((p) => p.filter((l) => l.tripId !== t.id)); showToast(`Deleted ${t.id}`, 'danger'); })} title="Delete" className="p-1.5 rounded-md border border-rose-500/30 text-[#E11D48]"><Trash2 className="w-3.5 h-3.5" /></button>}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <div className={`rounded-xl border overflow-hidden ${cardCls}`}>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left min-w-[740px] text-xs">
+              <thead className={`text-[10px] font-bold uppercase border-b ${dark ? 'bg-[#070D19] border-[#1E293B] text-slate-400' : 'bg-[#F8FAFC] border-[#E2E8F0] text-slate-500'}`}>
+                <tr><th className="p-2.5">Trip ID</th><th className="p-2.5">Date</th><th className="p-2.5">Truck / Client</th><th className="p-2.5">Route</th><th className="p-2.5 text-right">Fare</th><th className="p-2.5 text-right">Pending</th><th className="p-2.5 text-right">Profit</th><th className="p-2.5 text-center">Memo</th></tr>
+              </thead>
+              <tbody className="divide-y divide-slate-500/15">
+                {filtered.map((t) => (
+                  <tr key={t.id} className={dark ? 'hover:bg-slate-900' : 'hover:bg-slate-50/70'}>
+                    <td className="p-2.5 font-mono-num font-bold">{t.id}</td>
+                    <td className="p-2.5 font-mono-num text-slate-500">{formatDateShort(t.date)}</td>
+                    <td className="p-2.5"><div className="font-mono-num font-bold">{t.plate}</div><div className="text-[11px] text-slate-400">{t.client}</div></td>
+                    <td className="p-2.5">{t.origin} → {t.destination}</td>
+                    <td className="p-2.5 text-right font-mono-num font-bold">{inr(t.totalFare)}</td>
+                    <td className="p-2.5 text-right font-mono-num font-semibold text-[#D97706]">{inr(getTripPending(t))}</td>
+                    <td className="p-2.5 text-right font-mono-num font-bold text-[#059669]">{inr(t.totalFare - getTripTotalExp(t))}</td>
+                    <td className="p-2.5 text-center"><button onClick={() => setInvoiceTrip(t)} className={`px-2 py-0.5 rounded border text-[10px] font-semibold ${dark ? 'border-slate-700' : 'border-[#E2E8F0]'}`}>Invoice</button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Printable Freight Memo */}
+      <Modal open={Boolean(invoiceTrip)} onClose={() => setInvoiceTrip(null)} title="Freight Memo / Tax Receipt" dark={dark}>
+        {invoiceTrip && (
+          <div className="space-y-3">
+            <div className={`p-4 rounded-xl border border-dashed ${dark ? 'border-slate-700 bg-[#070D19]' : 'border-slate-300 bg-[#F8FAFC]'} space-y-3`}>
+              <div className="flex justify-between items-start border-b border-slate-500/20 pb-2.5">
+                <div><div className="font-display text-base font-extrabold">VELTRIX GROUP</div><div className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#059669]">Coal &amp; FTL Logistics</div></div>
+                <div className="text-right text-xs font-mono-num"><div className="font-bold">TRIP: {invoiceTrip.id}</div><div className="text-slate-500">{formatDateShort(invoiceTrip.date)}</div></div>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5 text-xs">
+                <div><span className="text-slate-400 block text-[10px] uppercase font-bold">Client</span><strong>{invoiceTrip.client}</strong></div>
+                <div className="text-right"><span className="text-slate-400 block text-[10px] uppercase font-bold">Truck / Challan</span><strong className="font-mono-num">{invoiceTrip.plate} #{invoiceTrip.challanNo || 'N/A'}</strong></div>
+                <div><span className="text-slate-400 block text-[10px] uppercase font-bold">Route</span><strong>{invoiceTrip.origin} → {invoiceTrip.destination}</strong></div>
+                <div className="text-right"><span className="text-slate-400 block text-[10px] uppercase font-bold">Material</span><strong>{invoiceTrip.material} &bull; {invoiceTrip.loadQty} MT</strong></div>
+              </div>
+              <div className="pt-2.5 border-t border-slate-500/20 space-y-1 text-xs">
+                <div className="flex justify-between"><span>Freight ({invoiceTrip.loadQty} MT × {inr(invoiceTrip.ratePerTon)})</span><strong className="font-mono-num">{inr(invoiceTrip.totalFare)}</strong></div>
+                <div className="flex justify-between text-[#059669]"><span>Less Advance &amp; Payments</span><strong className="font-mono-num">-{inr(getTripTotalPaid(invoiceTrip))}</strong></div>
+                <div className="flex justify-between text-sm font-bold pt-2 border-t border-slate-500/20"><span>Balance Due</span><span className="text-[#D97706] font-mono-num">{inr(getTripPending(invoiceTrip))}</span></div>
+              </div>
+            </div>
+            <button onClick={() => window.print()} className="w-full py-2 rounded-lg bg-[#0B193C] text-white text-xs font-bold uppercase flex items-center justify-center gap-2"><Printer className="w-4 h-4" /> Print Freight Receipt</button>
+          </div>
+        )}
+      </Modal>
+
+      {/* Create / Edit Trip Modal */}
+      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editingTrip ? `Edit Trip ${editingTrip.id}` : 'Create New Trip'} dark={dark}>
+        <form onSubmit={handleSave} className="space-y-3">
+          <div className="grid grid-cols-2 gap-2">
+            <div><label className="text-[10px] font-bold uppercase text-slate-500">Truck Plate</label><input required value={form.plate} onChange={(e) => setForm({ ...form, plate: e.target.value })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-mono-num font-semibold rounded-lg border ${inputCls}`} /></div>
+            <div><label className="text-[10px] font-bold uppercase text-slate-500">Status</label><select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border ${inputCls}`}><option value="ongoing">Ongoing</option><option value="completed">Completed</option></select></div>
+            <div><label className="text-[10px] font-bold uppercase text-slate-500">Client</label><input required value={form.client} onChange={(e) => setForm({ ...form, client: e.target.value })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border ${inputCls}`} /></div>
+            <div><label className="text-[10px] font-bold uppercase text-slate-500">Challan No</label><input value={form.challanNo} onChange={(e) => setForm({ ...form, challanNo: e.target.value })} placeholder="Required for Paid" className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-mono-num font-semibold rounded-lg border ${inputCls}`} /></div>
+            <div><label className="text-[10px] font-bold uppercase text-slate-500">Origin</label><input required value={form.origin} onChange={(e) => setForm({ ...form, origin: e.target.value })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border ${inputCls}`} /></div>
+            <div><label className="text-[10px] font-bold uppercase text-slate-500">Destination</label><input required value={form.destination} onChange={(e) => setForm({ ...form, destination: e.target.value })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border ${inputCls}`} /></div>
+            <div><label className="text-[10px] font-bold uppercase text-slate-500">Rate / Ton (₹)</label><input type="number" required disabled={Boolean(editingTrip) && !isAdmin} value={form.ratePerTon} onChange={(e) => setForm({ ...form, ratePerTon: e.target.value })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-mono-num font-semibold rounded-lg border ${inputCls}`} /></div>
+            <div><label className="text-[10px] font-bold uppercase text-slate-500">Load Qty (MT)</label><input type="number" required disabled={Boolean(editingTrip) && !isAdmin} value={form.loadQty} onChange={(e) => setForm({ ...form, loadQty: e.target.value })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-mono-num font-semibold rounded-lg border ${inputCls}`} /></div>
+            <div><label className="text-[10px] font-bold uppercase text-slate-500">Advance (₹)</label><input type="number" disabled={Boolean(editingTrip) && !isAdmin} value={form.advancePayment} onChange={(e) => setForm({ ...form, advancePayment: e.target.value })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-mono-num font-semibold rounded-lg border ${inputCls}`} /></div>
+            <div><label className="text-[10px] font-bold uppercase text-slate-500">Dispatch Date</label><input type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border ${inputCls}`} /></div>
+          </div>
+
+          {isAdmin && (
+            <label className={`flex items-center gap-2 p-2 rounded-lg border text-xs font-semibold cursor-pointer ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-emerald-50/60 border-emerald-200'}`}>
+              <input type="checkbox" checked={form.paymentReceived} onChange={(e) => setForm({ ...form, paymentReceived: e.target.checked })} className="accent-[#059669]" />
+              <span>Full Payment Received (Requires Challan No.)</span>
+            </label>
+          )}
+
+          <div className={`flex justify-between items-center p-2.5 rounded-lg border text-xs font-bold ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-[#F8FAFC] border-[#E2E8F0]'}`}>
+            <span>Calculated Total Fare</span>
+            <span className="text-[#059669] font-mono-num text-sm">{inr((Number(form.ratePerTon) || 0) * (Number(form.loadQty) || 0))}</span>
+          </div>
+
+          {editingTrip && (
+            <>
+              <div className="pt-2 border-t border-slate-500/15 space-y-1.5">
+                <div className="text-[10px] font-bold uppercase text-slate-500">Trip Expenses</div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  <select value={expCat} onChange={(e) => setExpCat(e.target.value)} className={`px-2 py-1 text-xs rounded-lg border ${inputCls}`}>
+                    {['Diesel Expense', 'Toll', 'Food', 'Munshi Fee', 'Commission', 'Driver', 'Maintenance'].map((c) => <option key={c}>{c}</option>)}
+                  </select>
+                  <input type="number" value={expAmt} onChange={(e) => setExpAmt(e.target.value)} placeholder="₹ Amt" className={`px-2 py-1 text-xs font-mono-num rounded-lg border ${inputCls}`} />
+                  <button type="button" onClick={() => { if (!expAmt) return; setForm({ ...form, expenses: [...(form.expenses || []), { id: 'TEXP-' + Date.now(), category: expCat, amount: Number(expAmt) }] }); setExpAmt(''); }} className="rounded-lg bg-[#059669] text-white text-xs font-semibold">+ Add</button>
+                </div>
+                {(form.expenses || []).map((ex, i) => (
+                  <div key={i} className={`flex justify-between text-xs px-2.5 py-1 rounded border ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-[#F8FAFC] border-[#E2E8F0]'}`}>
+                    <span>{ex.category}</span><span className="font-mono-num font-bold text-[#E11D48]">{inr(ex.amount)}</span>
+                  </div>
+                ))}
+              </div>
+              {isAdmin && (
+                <div className="pt-2 border-t border-slate-500/15 space-y-1.5">
+                  <div className="text-[10px] font-bold uppercase text-slate-500">Part-Payments</div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <input type="number" value={payAmt} onChange={(e) => setPayAmt(e.target.value)} placeholder="₹ Amt" className={`px-2 py-1 text-xs font-mono-num rounded-lg border ${inputCls}`} />
+                    <input value={payNote} onChange={(e) => setPayNote(e.target.value)} placeholder="Note / NEFT" className={`px-2 py-1 text-xs rounded-lg border ${inputCls}`} />
+                    <button type="button" onClick={() => { if (!payAmt) return; setForm({ ...form, payments: [...(form.payments || []), { date: '2026-12-30', amount: Number(payAmt), note: payNote }] }); setPayAmt(''); setPayNote(''); }} className="rounded-lg bg-[#0B193C] text-white text-xs font-semibold">+ Log</button>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+
+          <button type="submit" className="w-full py-2 rounded-lg bg-[#0B193C] text-white text-xs font-bold uppercase">Save Trip &amp; Sync</button>
+        </form>
+      </Modal>
+    </div>
+  );
+}
+
+// ============================================================================
+// 6. FINANCIAL LEDGER (BANKS, SMS PARSER, UPI QR, DATE & TIME)
+// ============================================================================
+function ExpensesView({ banks, setBanks, ledger, setLedger, trips, setTrips, isAdmin, dark, cardCls, headingText, mutedText, inputCls, askPin, showToast }) {
+  const [typeFilter, setTypeFilter] = useState('all');
+  const [monthFilter, setMonthFilter] = useState('all');
+  const [search, setSearch] = useState('');
+  const [qrOpen, setQrOpen] = useState(false);
+  const [bankOpen, setBankOpen] = useState(false);
+  const [smsOpen, setSmsOpen] = useState(false);
+  const [entryOpen, setEntryOpen] = useState(false);
+  const [editingEntry, setEditingEntry] = useState(null);
+  const [smsRaw, setSmsRaw] = useState('');
+  const [copiedUpi, setCopiedUpi] = useState(false);
+  const [newBank, setNewBank] = useState({ name: '', accountNo: '', balance: '' });
+  const [entryForm, setEntryForm] = useState({
+    type: 'expense', date: '2026-12-30', time: formatTimeNow(), vehicle: 'CG13BC0148',
+    tripId: 'DEC2601', category: 'DIESEL EXPENSE', desc: '', amount: '',
+    paidBy: 'Company', bankId: banks[0]?.id || ''
+  });
+
+  const totalBank = useMemo(() => banks.reduce((s, b) => s + (Number(b.balance) || 0), 0), [banks]);
+  const months = useMemo(() => [...new Set(ledger.map((e) => getMonthKey(e.date)))].sort().reverse(), [ledger]);
+
+  const ledgerWithRunning = useMemo(() => {
+    const asc = [...ledger].sort((a, b) => `${a.date} ${a.time || '00:00'}`.localeCompare(`${b.date} ${b.time || '00:00'}`));
+    const totalDelta = asc.reduce((s, e) => s + (e.type === 'income' ? Number(e.amount || 0) : -Number(e.amount || 0)), 0);
+    let bal = totalBank - totalDelta;
+    const withBal = asc.map((e) => {
+      bal += e.type === 'income' ? Number(e.amount || 0) : -Number(e.amount || 0);
+      return { ...e, runningBalance: bal };
+    });
+    return withBal.reverse();
+  }, [ledger, totalBank]);
+
+  const filtered = useMemo(() => ledgerWithRunning.filter((e) => {
+    if (monthFilter !== 'all' && getMonthKey(e.date) !== monthFilter) return false;
+    if (typeFilter !== 'all' && e.type !== typeFilter) return false;
+    const q = search.trim().toLowerCase();
+    return !q || `${e.vehicle} ${e.tripId} ${e.category} ${e.desc} ${e.paidBy}`.toLowerCase().includes(q);
+  }), [ledgerWithRunning, monthFilter, typeFilter, search]);
+
+  const totalInc = ledger.filter((e) => e.type === 'income').reduce((s, e) => s + Number(e.amount), 0);
+  const totalExp = ledger.filter((e) => e.type === 'expense').reduce((s, e) => s + Number(e.amount), 0);
+
+  const parseSms = () => {
+    const amtMatch = smsRaw.match(/(?:rs\.?|inr|₹)\s*([\d,]+(?:\.\d{1,2})?)/i);
+    const isCredit = /\b(credited|received|deposited)\b/i.test(smsRaw);
+    const acMatch = smsRaw.match(/(?:a\/c|acct|account)\s*(?:no\.?|ending|x+|\*+)*\s*(\d{4})/i);
+    const matchedBank = acMatch ? banks.find((b) => b.last4 === acMatch[1]) : banks[0];
+    setEditingEntry(null);
+    setEntryForm({
+      ...entryForm,
+      type: isCredit ? 'income' : 'expense',
+      time: formatTimeNow(),
+      amount: amtMatch ? amtMatch[1].replace(/,/g, '') : '',
+      bankId: matchedBank?.id || banks[0]?.id || '',
+      category: /fuel|diesel|hp|iocl/i.test(smsRaw) ? 'DIESEL EXPENSE' : (/toll|fastag/i.test(smsRaw) ? 'TOLL' : 'OTHER'),
+      desc: smsRaw.slice(0, 48),
+      source: 'SMS'
+    });
+    setSmsOpen(false);
+    setEntryOpen(true);
+    showToast('SMS parsed automatically');
+  };
+
+  const handleSaveEntry = (e) => {
+    e.preventDefault();
+    const amt = Number(entryForm.amount) || 0;
+    if (editingEntry) {
+      // Reverse previous bank impact
+      if (editingEntry.paidBy === 'Company' && editingEntry.bankId) {
+        setBanks((p) => p.map((b) => (b.id === editingEntry.bankId ? { ...b, balance: b.balance + (editingEntry.type === 'income' ? -editingEntry.amount : editingEntry.amount) } : b)));
+      }
+      const updated = { ...editingEntry, ...entryForm, amount: amt };
+      setLedger((p) => p.map((x) => (x.id === editingEntry.id ? updated : x)));
+      if (updated.paidBy === 'Company' && updated.bankId) {
+        setBanks((p) => p.map((b) => (b.id === updated.bankId ? { ...b, balance: b.balance + (updated.type === 'income' ? amt : -amt) } : b)));
+      }
+      showToast('Entry updated & bank synced');
+    } else {
+      const newItem = { ...entryForm, time: entryForm.time || formatTimeNow(), id: 'L-' + Date.now(), amount: amt };
+      setLedger((p) => [newItem, ...p]);
+      if (entryForm.paidBy === 'Company' && entryForm.bankId) {
+        setBanks((p) => p.map((b) => (b.id === entryForm.bankId ? { ...b, balance: b.balance + (entryForm.type === 'income' ? amt : -amt) } : b)));
+      }
+      if (entryForm.type === 'expense' && entryForm.tripId) {
+        setTrips((p) => p.map((t) => (t.id === entryForm.tripId ? { ...t, expenses: [...(t.expenses || []), { id: newItem.id, category: entryForm.category, amount: amt }] } : t)));
+      }
+      showToast('Entry saved & synced');
+    }
+    setEntryOpen(false);
+    setEditingEntry(null);
+  };
+
+  const handleDeleteEntry = (e) => {
+    askPin('Delete Ledger Entry?', `Delete "${e.desc}" (${inr(e.amount)})?`, () => {
+      if (e.paidBy === 'Company' && e.bankId) {
+        setBanks((p) => p.map((b) => (b.id === e.bankId ? { ...b, balance: b.balance + (e.type === 'income' ? -e.amount : e.amount) } : b)));
+      }
+      setLedger((p) => p.filter((x) => x.id !== e.id));
+      if (e.tripId) {
+        setTrips((p) => p.map((t) => (t.id === e.tripId ? { ...t, expenses: (t.expenses || []).filter((ex) => ex.id !== e.id) } : t)));
+      }
+      showToast('Entry deleted & reversed', 'danger');
+    });
+  };
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div><h1 className={`font-display text-lg font-extrabold tracking-tight ${headingText}`}>Financial Ledger</h1><p className={`text-[11px] ${mutedText}`}>Cash flow, linked bank accounts &amp; SMS parser</p></div>
+        <button onClick={() => { downloadCSV('veltrix-financial-ledger.csv', ['Date', 'Time', 'TripID', 'Vehicle', 'PaidBy', 'Category', 'Type', 'Amount', 'Balance'], filtered.map((e) => [e.date, e.time || '', e.tripId, e.vehicle, e.paidBy, e.category, e.type, e.amount, e.runningBalance])); showToast('Ledger CSV exported'); }} className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold flex items-center gap-1.5 ${cardCls}`}><Download className="w-3.5 h-3.5" /> CSV</button>
+      </div>
+
+      {/* Linked Banks Card */}
+      <section className={`rounded-xl border border-t-[3px] border-t-[#0B193C] p-3.5 space-y-2.5 ${cardCls}`}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div><div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Total Linked Bank Balance</div><div className="font-display font-mono-num text-xl font-extrabold">{inr(totalBank)}</div></div>
+          <div className="flex flex-wrap gap-1.5">
+            <button onClick={() => setSmsOpen(true)} className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold flex items-center gap-1 ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-white border-[#E2E8F0]'}`}><MessageSquarePlus className="w-3.5 h-3.5 text-[#059669]" /> Capture SMS</button>
+            <button onClick={() => setBankOpen(true)} className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold flex items-center gap-1 ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-white border-[#E2E8F0]'}`}><Landmark className="w-3.5 h-3.5" /> Link Bank</button>
+            <button onClick={() => setQrOpen(true)} className="px-2.5 py-1 rounded-lg bg-[#0B193C] text-white text-[11px] font-semibold flex items-center gap-1"><QrCode className="w-3.5 h-3.5" /> UPI QR</button>
+          </div>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+          {banks.map((b) => (
+            <div key={b.id} className={`p-2.5 rounded-lg border flex justify-between items-center ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-[#F8FAFC] border-[#E2E8F0]'}`}>
+              <div><div className="text-xs font-bold">{b.name}</div><div className="text-[10px] font-mono-num text-slate-500">A/c ••{b.last4}</div></div>
+              <div className="text-sm font-mono-num font-bold text-[#059669]">{inr(b.balance)}</div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Clickable KPI Filters */}
+      <div className="grid grid-cols-3 gap-2">
+        <button onClick={() => setTypeFilter(typeFilter === 'income' ? 'all' : 'income')} className={`text-left p-2.5 rounded-xl border ${typeFilter === 'income' ? 'border-[#059669] ring-1 ring-[#059669]' : ''} ${cardCls}`}><div className="text-[10px] font-bold uppercase text-slate-500">Total Income</div><div className="font-display font-mono-num text-base font-extrabold text-[#059669] mt-0.5">{inr(totalInc)}</div></button>
+        <button onClick={() => setTypeFilter(typeFilter === 'expense' ? 'all' : 'expense')} className={`text-left p-2.5 rounded-xl border ${typeFilter === 'expense' ? 'border-[#E11D48] ring-1 ring-[#E11D48]' : ''} ${cardCls}`}><div className="text-[10px] font-bold uppercase text-slate-500">Total Expenses</div><div className="font-display font-mono-num text-base font-extrabold text-[#E11D48] mt-0.5">{inr(totalExp)}</div></button>
+        <div className={`p-2.5 rounded-xl border ${cardCls}`}><div className="text-[10px] font-bold uppercase text-slate-500">Net Profit</div><div className="font-display font-mono-num text-base font-extrabold mt-0.5">{inr(totalInc - totalExp)}</div></div>
+      </div>
+
+      {/* Controls */}
+      <div className="flex flex-wrap gap-1.5">
+        <button onClick={() => { setEditingEntry(null); setEntryForm({ ...entryForm, type: 'income', category: 'TRIP FARE', time: formatTimeNow() }); setEntryOpen(true); }} className="px-3 py-1.5 rounded-lg bg-[#059669] text-white text-xs font-semibold">+ Add Income</button>
+        <button onClick={() => { setEditingEntry(null); setEntryForm({ ...entryForm, type: 'expense', category: 'DIESEL EXPENSE', time: formatTimeNow() }); setEntryOpen(true); }} className="px-3 py-1.5 rounded-lg bg-[#0B193C] text-white text-xs font-semibold">- Add Expense</button>
+        <select value={monthFilter} onChange={(e) => setMonthFilter(e.target.value)} className={`h-8 px-2.5 rounded-lg border text-xs font-semibold ${inputCls}`}>
+          <option value="all">All Months</option>
+          {months.map((m) => <option key={m} value={m}>{getMonthLabel(m)}</option>)}
+        </select>
+        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search Trip ID, Truck, Paid By..." className={`flex-1 min-w-[160px] h-8 px-2.5 rounded-lg border text-xs ${inputCls}`} />
+      </div>
+
+      {/* Ledger Table */}
+      <div className={`rounded-xl border overflow-hidden ${cardCls}`}>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left min-w-[760px] text-xs">
+            <thead className={`text-[10px] font-bold uppercase border-b ${dark ? 'bg-[#070D19] border-[#1E293B] text-slate-400' : 'bg-[#F8FAFC] border-[#E2E8F0] text-slate-500'}`}>
+              <tr><th className="p-2">Date &amp; Time</th><th className="p-2">Trip ID</th><th className="p-2">Vehicle / Paid By</th><th className="p-2">Category</th><th className="p-2">Description</th><th className="p-2 text-right">Amount</th><th className="p-2 text-right">Balance</th><th className="p-2 text-center">Actions</th></tr>
+            </thead>
+            <tbody className="divide-y divide-slate-500/15">
+              {filtered.map((e) => (
+                <tr key={e.id} className={dark ? 'hover:bg-slate-900' : 'hover:bg-slate-50/70'}>
+                  <td className="p-2 font-mono-num text-slate-500 whitespace-nowrap">
+                    <div className="font-semibold">{formatDateShort(e.date)}</div>
+                    <div className="text-[10px] text-slate-400">{e.time || '—'}</div>
+                  </td>
+                  <td className="p-2"><span className={`px-1.5 py-0.5 rounded text-[10px] font-mono-num font-bold border ${dark ? 'bg-slate-800 border-slate-700' : 'bg-[#F8FAFC] border-[#E2E8F0]'}`}>{e.tripId || 'NA'}</span></td>
+                  <td className="p-2"><div className="font-mono-num font-bold leading-tight">{e.vehicle}</div><span className={`text-[10px] font-semibold ${e.paidBy === 'Anand' ? 'text-blue-500' : e.paidBy === 'Gautam' ? 'text-violet-500' : 'text-slate-400'}`}>{e.paidBy}</span></td>
+                  <td className="p-2"><span className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${e.type === 'income' ? 'bg-emerald-500/15 text-[#059669]' : 'bg-rose-500/15 text-[#E11D48]'}`}>{e.category}</span></td>
+                  <td className="p-2 text-slate-500 text-[11px]">{e.desc}</td>
+                  <td className={`p-2 text-right font-mono-num font-bold whitespace-nowrap ${e.type === 'income' ? 'text-[#059669]' : 'text-[#E11D48]'}`}>{e.type === 'income' ? '+' : '-'}{inr(e.amount)}</td>
+                  <td className="p-2 text-right font-mono-num font-bold whitespace-nowrap">{inr(e.runningBalance)}</td>
+                  <td className="p-2 text-center">
+                    <div className="inline-flex items-center gap-1">
+                      <button onClick={() => { setEditingEntry(e); setEntryForm({ ...e }); setEntryOpen(true); }} className="p-1 text-slate-400 hover:text-[#0B193C]"><Pencil className="w-3.5 h-3.5" /></button>
+                      {isAdmin && <button onClick={() => handleDeleteEntry(e)} className="p-1 text-slate-400 hover:text-[#E11D48]"><Trash2 className="w-3.5 h-3.5" /></button>}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* SMS Parser Modal */}
+      <Modal open={smsOpen} onClose={() => setSmsOpen(false)} title="Capture Expense from SMS" dark={dark}>
+        <div className="space-y-3">
+          <textarea rows={4} value={smsRaw} onChange={(e) => setSmsRaw(e.target.value)} placeholder="Rs. 4,200 debited from A/c XX5795 at HP Fuel Station Highway via UPI." className={`w-full p-3 text-xs rounded-lg border ${inputCls}`} />
+          <button onClick={parseSms} className="w-full py-2 rounded-lg bg-[#059669] text-white text-xs font-bold uppercase flex items-center justify-center gap-1.5"><Wand2 className="w-4 h-4" /> Auto-Extract from SMS</button>
+        </div>
+      </Modal>
+
+      {/* Link Bank Modal */}
+      <Modal open={bankOpen} onClose={() => setBankOpen(false)} title="Link Bank Account" dark={dark}>
+        <form onSubmit={(e) => { e.preventDefault(); const ac = newBank.accountNo.replace(/\D/g, ''); setBanks((p) => [...p, { id: 'B-' + Date.now(), name: newBank.name, accountNo: ac, last4: ac.slice(-4), balance: Number(newBank.balance) || 0 }]); setBankOpen(false); setNewBank({ name: '', accountNo: '', balance: '' }); showToast('Bank linked'); }} className="space-y-3">
+          <input required value={newBank.name} onChange={(e) => setNewBank({ ...newBank, name: e.target.value })} placeholder="Bank Name (e.g. SBI / ICICI)" className={`w-full px-3 py-2 text-xs rounded-lg border ${inputCls}`} />
+          <input required value={newBank.accountNo} onChange={(e) => setNewBank({ ...newBank, accountNo: e.target.value })} placeholder="Full Account Number" className={`w-full px-3 py-2 text-xs font-mono-num rounded-lg border ${inputCls}`} />
+          <input type="number" required value={newBank.balance} onChange={(e) => setNewBank({ ...newBank, balance: e.target.value })} placeholder="Opening Balance (₹)" className={`w-full px-3 py-2 text-xs font-mono-num rounded-lg border ${inputCls}`} />
+          <button type="submit" className="w-full py-2 rounded-lg bg-[#0B193C] text-white text-xs font-bold uppercase">Save Bank Account</button>
+        </form>
+      </Modal>
+
+      {/* Add / Edit Entry Modal */}
+      <Modal open={entryOpen} onClose={() => setEntryOpen(false)} title={editingEntry ? 'Edit Transaction' : (entryForm.type === 'income' ? 'Add Income Entry' : 'Add Expense Entry')} dark={dark}>
+        <form onSubmit={handleSaveEntry} className="space-y-2.5">
+          <div className="grid grid-cols-2 gap-2">
+            <div><label className="text-[10px] font-bold uppercase text-slate-500">Date</label><input type="date" required value={entryForm.date} onChange={(e) => setEntryForm({ ...entryForm, date: e.target.value })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`} /></div>
+            <div><label className="text-[10px] font-bold uppercase text-slate-500">Time</label><input type="time" required value={entryForm.time || formatTimeNow()} onChange={(e) => setEntryForm({ ...entryForm, time: e.target.value })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`} /></div>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <select value={entryForm.paidBy} onChange={(e) => setEntryForm({ ...entryForm, paidBy: e.target.value })} className={`px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`}><option value="Company">Company</option><option value="Anand">Anand</option><option value="Gautam">Gautam</option></select>
+            <select value={entryForm.tripId} onChange={(e) => { const tr = trips.find((x) => x.id === e.target.value); setEntryForm({ ...entryForm, tripId: e.target.value, vehicle: tr?.plate || entryForm.vehicle }); }} className={`px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`}>
+              <option value="">No Trip ID</option>
+              {trips.map((t) => <option key={t.id} value={t.id}>{t.id} ({t.plate})</option>)}
+            </select>
+          </div>
+          <input required value={entryForm.desc} onChange={(e) => setEntryForm({ ...entryForm, desc: e.target.value })} placeholder="Description / Merchant" className={`w-full px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`} />
+          <input type="number" required value={entryForm.amount} onChange={(e) => setEntryForm({ ...entryForm, amount: e.target.value })} placeholder="Amount (₹)" className={`w-full px-2.5 py-1.5 text-xs font-mono-num rounded-lg border ${inputCls}`} />
+          <button type="submit" className="w-full py-2 rounded-lg bg-[#0B193C] text-white text-xs font-bold uppercase">Save &amp; Sync</button>
+        </form>
+      </Modal>
+
+      {/* UPI QR Modal */}
+      <Modal open={qrOpen} onClose={() => setQrOpen(false)} title="Veltrix Payment QR" dark={dark} maxWidth="max-w-xs">
+        <div className="text-center space-y-3">
+          <div className={`p-5 rounded-xl border border-dashed flex flex-col items-center ${dark ? 'border-slate-700 bg-[#070D19]' : 'border-slate-300 bg-[#F8FAFC]'}`}>
+            <QrCode className={`w-32 h-32 ${headingText}`} />
+            <div className="font-display text-xs font-bold mt-2">M/S VELTRIX GROUP</div>
+            <div className="text-[11px] font-mono-num text-slate-500">veltrix@ybl</div>
+          </div>
+          <button onClick={() => { navigator.clipboard?.writeText('veltrix@ybl'); setCopiedUpi(true); showToast('Copied UPI ID: veltrix@ybl'); setTimeout(() => setCopiedUpi(false), 1800); }} className="w-full py-2 rounded-lg bg-[#059669] text-white text-xs font-bold uppercase flex items-center justify-center gap-1.5">
+            {copiedUpi ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />} {copiedUpi ? 'Copied veltrix@ybl' : 'Copy UPI ID'}
+          </button>
+        </div>
+      </Modal>
+    </div>
+  );
+}
+
+// ============================================================================
+// 7. LEDGER BOOK (MONTH-WISE REPORT & ANAND/GAUTAM SETTLEMENTS)
+// ============================================================================
+function LedgerBookView({ ledger, setLedger, banks, trips, setTrips, dark, cardCls, headingText, mutedText, inputCls, showToast }) {
+  const [person, setPerson] = useState('all');
+  const [selectedParty, setSelectedParty] = useState('');
+  const [addOpen, setAddOpen] = useState(false);
+  const [form, setForm] = useState({ date: '2026-12-30', paidBy: 'Anand', type: 'expense', vehicle: 'CG13BC0148', tripId: 'DEC2601', category: 'TOLL', desc: '', amount: '' });
+
+  const personal = ledger.filter((e) => e.paidBy === 'Anand' || e.paidBy === 'Gautam');
+  const sum = (p) => personal.filter((e) => e.paidBy === p).reduce((s, e) => s + (e.type === 'expense' ? Number(e.amount) : -Number(e.amount)), 0);
+  const anand = sum('Anand');
+  const gautam = sum('Gautam');
+  const diff = Math.abs(anand - gautam) / 2;
+
+  const partyChips = useMemo(() => {
+    const map = {};
+    personal.forEach((e) => {
+      const key = `${e.paidBy} • ${e.vehicle || 'GENERAL'}`;
+      map[key] = (map[key] || 0) + (e.type === 'expense' ? Number(e.amount) : -Number(e.amount));
+    });
+    return Object.entries(map).sort((a, b) => b[1] - a[1]);
+  }, [personal]);
+
+  const rows = personal.filter((e) => {
+    if (person !== 'all' && e.paidBy !== person) return false;
+    if (selectedParty && `${e.paidBy} • ${e.vehicle || 'GENERAL'}` !== selectedParty) return false;
+    return true;
+  });
+
+  const totalBank = banks.reduce((s, b) => s + Number(b.balance || 0), 0);
+  const totalInc = ledger.filter((e) => e.type === 'income').reduce((s, e) => s + Number(e.amount), 0);
+  const totalExp = ledger.filter((e) => e.type === 'expense').reduce((s, e) => s + Number(e.amount), 0);
+  const openingBal = totalBank - (totalInc - totalExp);
+
+  const catTotals = useMemo(() => {
+    const map = {};
+    ledger.filter((e) => e.type === 'expense').forEach((e) => {
+      const k = (e.category || 'OTHER').toUpperCase();
+      map[k] = (map[k] || 0) + Number(e.amount || 0);
+    });
+    return Object.entries(map).sort((a, b) => b[1] - a[1]);
+  }, [ledger]);
+
+  const handleAdd = (e) => {
+    e.preventDefault();
+    const amt = Number(form.amount) || 0;
+    const item = { ...form, id: 'L-P-' + Date.now(), time: formatTimeNow(), amount: amt, source: 'LedgerBook', bankId: '' };
+    setLedger((p) => [item, ...p]);
+    if (form.type === 'expense' && form.tripId) {
+      setTrips((p) => p.map((t) => (t.id === form.tripId ? { ...t, expenses: [...(t.expenses || []), { id: item.id, category: form.category, amount: amt }] } : t)));
+    }
+    setAddOpen(false);
+    showToast('Partner entry added & synced');
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div><h1 className={`font-display text-lg font-extrabold tracking-tight ${headingText}`}>Ledger Book</h1><p className={`text-[11px] ${mutedText}`}>Month-wise financial report &amp; Anand/Gautam settlements</p></div>
+        <div className="flex flex-wrap gap-1.5">
+          <button onClick={() => { downloadCSV('veltrix-monthly-report.csv', ['Metric', 'Amount'], [['Opening Balance', openingBal], ['Total Income', totalInc], ['Total Expense', totalExp], ['Closing Balance', totalBank]]); showToast('Report CSV exported'); }} className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1 ${cardCls}`}><Download className="w-3.5 h-3.5" /> Report CSV</button>
+          <button onClick={() => { downloadCSV('veltrix-ledger-book.csv', ['Date', 'Partner', 'Vehicle', 'TripID', 'Category', 'Description', 'Amount'], rows.map((e) => [e.date, e.paidBy, e.vehicle, e.tripId, e.category, e.desc, e.amount])); showToast('Ledger CSV exported'); }} className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1 ${cardCls}`}><Download className="w-3.5 h-3.5" /> Ledger CSV</button>
+          <button onClick={() => setAddOpen(true)} className="px-3 py-1.5 rounded-lg bg-[#0B193C] text-white text-xs font-semibold flex items-center gap-1"><Plus className="w-3.5 h-3.5" /> Add Entry</button>
+        </div>
+      </div>
+
+      {/* Month-Wise Report Card */}
+      <section className={`rounded-xl border border-t-[3px] border-t-[#0B193C] p-4 space-y-3 ${cardCls}`}>
+        <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Month-Wise Financial Report</div>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 text-xs">
+          <div className={`p-3 rounded-lg border ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-[#F8FAFC] border-[#E2E8F0]'}`}><span className="text-[10px] font-bold uppercase text-slate-400">Opening Balance</span><div className="font-display font-mono-num text-base font-extrabold mt-0.5">{inr(openingBal)}</div></div>
+          <div className={`p-3 rounded-lg border ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-[#F8FAFC] border-[#E2E8F0]'}`}><span className="text-[10px] font-bold uppercase text-[#059669]">Total Income</span><div className="font-display font-mono-num text-base font-extrabold text-[#059669] mt-0.5">{inr(totalInc)}</div></div>
+          <div className={`p-3 rounded-lg border ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-[#F8FAFC] border-[#E2E8F0]'}`}><span className="text-[10px] font-bold uppercase text-[#E11D48]">Total Expense</span><div className="font-display font-mono-num text-base font-extrabold text-[#E11D48] mt-0.5">{inr(totalExp)}</div></div>
+          <div className={`p-3 rounded-lg border ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-[#F8FAFC] border-[#E2E8F0]'}`}><span className="text-[10px] font-bold uppercase text-slate-400">Closing Balance</span><div className="font-display font-mono-num text-base font-extrabold mt-0.5">{inr(totalBank)}</div></div>
+        </div>
+        <div className="space-y-1.5 pt-1">
+          <div className="text-[10px] font-bold uppercase text-slate-400">Expense Breakdown by Category</div>
+          {catTotals.map(([cat, amt]) => {
+            const pct = totalExp > 0 ? Math.round((amt / totalExp) * 100) : 0;
+            return (
+              <div key={cat} className="space-y-0.5">
+                <div className="flex justify-between text-[11px] font-semibold"><span>{cat} <span className="text-slate-400">({pct}%)</span></span><span className="font-mono-num">{inr(amt)}</span></div>
+                <div className={`w-full h-1.5 rounded-full overflow-hidden ${dark ? 'bg-slate-800' : 'bg-slate-100'}`}><div className="h-full bg-[#0B193C] rounded-full" style={{ width: `${pct}%` }} /></div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Partner Settlement Summary */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+        <div className={`rounded-xl border p-3.5 ${cardCls}`}><div className="text-[10px] font-bold uppercase text-blue-500">Anand Paid (Net)</div><div className={`font-display font-mono-num text-xl font-extrabold mt-1 ${headingText}`}>{inr(anand)}</div></div>
+        <div className={`rounded-xl border p-3.5 ${cardCls}`}><div className="text-[10px] font-bold uppercase text-violet-500">Gautam Paid (Net)</div><div className={`font-display font-mono-num text-xl font-extrabold mt-1 ${headingText}`}>{inr(gautam)}</div></div>
+        <div className={`rounded-xl border border-l-[3px] border-l-[#059669] p-3.5 ${cardCls}`}>
+          <div className="text-[10px] font-bold uppercase text-slate-500 flex items-center gap-1"><Scale className="w-3.5 h-3.5 text-[#059669]" /> Combined &amp; Settlement</div>
+          <div className="text-xs font-bold text-[#059669] mt-1">{anand === gautam ? 'All Settled' : `${anand > gautam ? 'Gautam owes Anand' : 'Anand owes Gautam'} ${inr(diff)}`}</div>
+          <div className="text-[10px] font-mono-num text-slate-400 mt-0.5">Combined: {inr(anand + gautam)}</div>
+        </div>
+      </div>
+
+      {/* Person Filter & Party Chips */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className={`inline-flex p-0.5 rounded-lg border ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-slate-100 border-[#E2E8F0]'}`}>
+          {['all', 'Anand', 'Gautam'].map((p) => (
+            <button key={p} onClick={() => { setPerson(p); setSelectedParty(''); }} className={`px-3 py-1 rounded-md text-[10px] font-bold uppercase ${person === p ? 'bg-[#0B193C] text-white' : 'text-slate-500'}`}>{p}</button>
+          ))}
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {partyChips.map(([label, val]) => (
+            <button key={label} onClick={() => setSelectedParty(selectedParty === label ? '' : label)} className={`px-2.5 py-1 rounded-full text-[10px] font-bold border ${selectedParty === label ? 'bg-[#0B193C] text-white border-[#0B193C]' : cardCls}`}>
+              {label} ({inr(val)})
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Partner Transactions Table */}
+      <div className={`rounded-xl border overflow-hidden ${cardCls}`}>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left min-w-[540px] text-xs">
+            <thead className={`text-[10px] font-bold uppercase border-b ${dark ? 'bg-[#070D19] border-[#1E293B] text-slate-400' : 'bg-[#F8FAFC] border-[#E2E8F0] text-slate-500'}`}>
+              <tr><th className="p-2.5">Date</th><th className="p-2.5">Partner</th><th className="p-2.5">Truck / Trip</th><th className="p-2.5">Description</th><th className="p-2.5 text-right">Amount</th></tr>
+            </thead>
+            <tbody className="divide-y divide-slate-500/15">
+              {rows.map((e) => (
+                <tr key={e.id} className={dark ? 'hover:bg-slate-900' : 'hover:bg-slate-50/70'}>
+                  <td className="p-2.5 font-mono-num text-slate-500">{formatDateShort(e.date)}</td>
+                  <td className="p-2.5"><span className={`px-2 py-0.5 rounded text-[10px] font-bold ${e.paidBy === 'Anand' ? 'bg-blue-500/15 text-blue-500' : 'bg-violet-500/15 text-violet-500'}`}>{e.paidBy}</span></td>
+                  <td className="p-2.5 font-mono-num font-semibold">{e.vehicle} <span className="text-slate-400">({e.tripId || 'NA'})</span></td>
+                  <td className="p-2.5 text-slate-500">{e.desc}</td>
+                  <td className="p-2.5 text-right font-mono-num font-bold text-[#E11D48]">{inr(e.amount)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <Modal open={addOpen} onClose={() => setAddOpen(false)} title="Add Partner Transaction" dark={dark}>
+        <form onSubmit={handleAdd} className="space-y-2.5">
+          <div className="grid grid-cols-2 gap-2">
+            <select value={form.paidBy} onChange={(e) => setForm({ ...form, paidBy: e.target.value })} className={`px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`}><option value="Anand">Anand</option><option value="Gautam">Gautam</option></select>
+            <select value={form.tripId} onChange={(e) => { const tr = trips.find((x) => x.id === e.target.value); setForm({ ...form, tripId: e.target.value, vehicle: tr?.plate || form.vehicle }); }} className={`px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`}>{trips.map((t) => <option key={t.id} value={t.id}>{t.id} ({t.plate})</option>)}</select>
+          </div>
+          <input required value={form.desc} onChange={(e) => setForm({ ...form, desc: e.target.value })} placeholder="Description" className={`w-full px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`} />
+          <input type="number" required value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} placeholder="Amount (₹)" className={`w-full px-2.5 py-1.5 text-xs font-mono-num rounded-lg border ${inputCls}`} />
+          <button type="submit" className="w-full py-2 rounded-lg bg-[#0B193C] text-white text-xs font-bold uppercase">Save &amp; Sync</button>
+        </form>
+      </Modal>
+    </div>
+  );
+}
+
+// ============================================================================
+// 8. FLEET MANAGEMENT (5 TABS + LEADERBOARD + MAINTENANCE SYNC)
+// ============================================================================
+function FleetView({ fleet, setFleet, drivers, setDrivers, docs, setDocs, maintLogs, setMaintLogs, trips, setLedger, banks, setBanks, isAdmin, dark, cardCls, headingText, mutedText, inputCls, askPin, showToast }) {
+  const [tab, setTab] = useState('vehicles');
+  const [search, setSearch] = useState('');
+  const [truckModal, setTruckModal] = useState(false);
+  const [maintModal, setMaintModal] = useState(false);
+  const [driverModal, setDriverModal] = useState(false);
+  const [docModal, setDocModal] = useState(false);
+
+  const [tForm, setTForm] = useState({ plate: '', model: '', driver: '', status: 'active' });
+  const [mForm, setMForm] = useState({ plate: fleet[0]?.plate || '', type: 'Preventive Service', date: '2026-12-30', cost: '', notes: '', setMaint: true });
+  const [dForm, setDForm] = useState({ name: '', phone: '', plate: fleet[0]?.plate || '', status: 'available' });
+  const [docForm, setDocForm] = useState({ plate: fleet[0]?.plate || '', type: 'Insurance', number: '', expiry: '2027-06-30' });
+
+  const q = search.trim().toLowerCase();
+
+  const handleSaveMaint = (e) => {
+    e.preventDefault();
+    const cost = Number(mForm.cost) || 0;
+    const item = { id: 'MNT-' + Date.now(), plate: mForm.plate.toUpperCase(), type: mForm.type, date: mForm.date, cost, notes: mForm.notes };
+    setMaintLogs((p) => [item, ...p]);
+    const bankId = banks[0]?.id || '';
+    setLedger((p) => [{
+      id: item.id, date: item.date, time: formatTimeNow(), tripId: '', vehicle: item.plate,
+      type: 'expense', category: 'MAINTENANCE', desc: `${item.type}${item.notes ? ` — ${item.notes}` : ''}`,
+      amount: cost, paidBy: 'Company', bankId, source: 'Maintenance'
+    }, ...p]);
+    if (bankId && cost > 0) setBanks((p) => p.map((b) => (b.id === bankId ? { ...b, balance: b.balance - cost } : b)));
+    if (mForm.setMaint) setFleet((p) => p.map((f) => (f.plate === item.plate ? { ...f, status: 'maintenance' } : f)));
+    setMaintModal(false);
+    showToast('Maintenance logged & synced to Ledger');
+  };
+
+  const driverStats = useMemo(() => drivers.map((d) => {
+    const dTrips = trips.filter((t) => t.plate === d.plate);
+    const dist = dTrips.reduce((s, t) => s + (Number(t.distance) || 0), 0);
+    const fuel = dTrips.reduce((s, t) => s + (Number(t.fuelLitres) || 0), 0);
+    const idle = dTrips.reduce((s, t) => s + (Number(t.idleHours) || 0), 0);
+    return { ...d, tripCount: dTrips.length, dist, fuel, idle, kmpl: fuel > 0 ? dist / fuel : 0 };
+  }).sort((a, b) => b.tripCount - a.tripCount), [drivers, trips]);
+
+  return (
+    <div className="space-y-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div><h1 className={`font-display text-lg font-extrabold tracking-tight ${headingText}`}>Fleet Management</h1><p className={`text-[11px] ${mutedText}`}>Vehicles, maintenance, drivers, compliance &amp; leaderboard</p></div>
+        <div className="flex flex-wrap gap-1.5">
+          <button onClick={() => setTruckModal(true)} className="px-3 py-1.5 rounded-lg bg-[#0B193C] text-white text-xs font-semibold flex items-center gap-1"><Plus className="w-3.5 h-3.5" /> Add Truck</button>
+          <button onClick={() => setMaintModal(true)} className="px-3 py-1.5 rounded-lg bg-[#D97706] text-white text-xs font-semibold flex items-center gap-1"><Wrench className="w-3.5 h-3.5" /> Log Maintenance</button>
+          <button onClick={() => setDriverModal(true)} className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold ${cardCls}`}>+ Driver</button>
+          <button onClick={() => setDocModal(true)} className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold ${cardCls}`}>+ Doc</button>
+        </div>
+      </div>
+
+      {/* 4 KPI Cards */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
+        <div className={`rounded-xl border p-3 ${cardCls}`}><div className="text-[10px] font-bold uppercase text-slate-400">Total Trucks</div><div className={`font-display font-mono-num text-lg font-extrabold ${headingText}`}>{fleet.length}</div></div>
+        <div className={`rounded-xl border p-3 ${cardCls}`}><div className="text-[10px] font-bold uppercase text-slate-400">Active</div><div className="font-display font-mono-num text-lg font-extrabold text-blue-500">{fleet.filter((f) => f.status === 'active').length}</div></div>
+        <div className={`rounded-xl border p-3 ${cardCls}`}><div className="text-[10px] font-bold uppercase text-slate-400">On Trip</div><div className="font-display font-mono-num text-lg font-extrabold text-[#059669]">{fleet.filter((f) => f.status === 'on-trip').length}</div></div>
+        <div className={`rounded-xl border p-3 ${cardCls}`}><div className="text-[10px] font-bold uppercase text-slate-400">Maintenance</div><div className="font-display font-mono-num text-lg font-extrabold text-[#D97706]">{fleet.filter((f) => f.status === 'maintenance').length}</div></div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <div className={`flex items-center border rounded-lg px-2.5 h-8 flex-1 min-w-[180px] ${inputCls}`}>
+          <Search className="w-3.5 h-3.5 text-slate-400 mr-2" />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search plate, driver, issue, document..." className="w-full bg-transparent text-xs focus:outline-none" />
+        </div>
+        <div className={`grid grid-cols-5 p-0.5 rounded-lg border ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-slate-100 border-[#E2E8F0]'}`}>
+          {['vehicles', 'maintenance', 'drivers', 'documents', 'reports'].map((t) => (
+            <button key={t} onClick={() => setTab(t)} className={`px-2.5 py-1 rounded-md text-[10px] font-bold uppercase ${tab === t ? 'bg-[#0B193C] text-white' : 'text-slate-500'}`}>{t}</button>
+          ))}
+        </div>
+      </div>
+
+      {tab === 'vehicles' && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+          {fleet.filter((f) => !q || `${f.plate} ${f.model} ${f.driver} ${f.status}`.toLowerCase().includes(q)).map((f) => (
+            <div key={f.id} className={`rounded-xl border border-t-[3px] border-t-[#0B193C] p-3.5 flex items-start justify-between gap-3 ${cardCls}`}>
+              <div>
+                <div className="font-mono-num text-sm font-bold">{f.plate}</div>
+                <div className={`text-[11px] font-medium ${mutedText}`}>{f.model}</div>
+                <div className="text-[11px] text-slate-400 mt-1">Driver: <strong>{f.driver}</strong></div>
+              </div>
+              <div className="flex flex-col items-end gap-2">
+                <span className={`px-2 py-0.5 rounded text-[9px] font-bold uppercase ${f.status === 'on-trip' ? 'bg-emerald-500/15 text-[#059669]' : f.status === 'maintenance' ? 'bg-amber-500/15 text-[#D97706]' : 'bg-blue-500/15 text-blue-500'}`}>{f.status}</span>
+                {f.status === 'maintenance' && (
+                  <button onClick={() => { setFleet((p) => p.map((x) => (x.id === f.id ? { ...x, status: 'active' } : x))); showToast(`${f.plate} marked Active`); }} className="text-[10px] font-bold text-[#059669] underline">Mark Active</button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {tab === 'maintenance' && (
+        <div className="space-y-2">
+          {maintLogs.filter((m) => !q || `${m.plate} ${m.type} ${m.notes}`.toLowerCase().includes(q)).map((m) => (
+            <div key={m.id} className={`rounded-xl border border-l-[3px] border-l-[#D97706] p-3.5 flex items-center justify-between gap-3 ${cardCls}`}>
+              <div>
+                <div className="text-xs font-bold"><span className="font-mono-num">{m.plate}</span> — {m.type}</div>
+                <div className={`text-[11px] ${mutedText}`}>{formatDateShort(m.date)} &bull; {m.notes || 'Synced with Ledger'}</div>
+              </div>
+              <div className="flex items-center gap-3">
+                <span className="text-sm font-mono-num font-bold text-[#E11D48]">{inr(m.cost)}</span>
+                {isAdmin && (
+                  <button onClick={() => askPin('Delete Maintenance?', `Remove ${m.type} for ${m.plate}?`, () => { setMaintLogs((p) => p.filter((x) => x.id !== m.id)); setLedger((p) => p.filter((l) => l.id !== m.id)); showToast('Maintenance removed', 'danger'); })} className="text-slate-400 hover:text-[#E11D48]"><Trash2 className="w-3.5 h-3.5" /></button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {tab === 'drivers' && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+          {drivers.filter((d) => !q || `${d.name} ${d.plate} ${d.phone}`.toLowerCase().includes(q)).map((d) => (
+            <div key={d.id} className={`rounded-xl border p-3.5 flex items-center justify-between gap-3 ${cardCls}`}>
+              <div>
+                <div className="text-sm font-bold">{d.name}</div>
+                <div className={`text-[11px] font-mono-num ${mutedText}`}>{d.plate} &bull; {d.phone}</div>
+              </div>
+              <button onClick={() => setDrivers((p) => p.map((x) => (x.id === d.id ? { ...x, status: x.status === 'on-leave' ? 'available' : 'on-leave' } : x)))} className={`px-2 py-0.5 rounded text-[9px] font-bold uppercase ${d.status === 'on-trip' ? 'bg-emerald-500/15 text-[#059669]' : d.status === 'on-leave' ? 'bg-amber-500/15 text-[#D97706]' : 'bg-blue-500/15 text-blue-500'}`}>
+                {d.status}
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {tab === 'documents' && (
+        <div className="space-y-2">
+          {docs.filter((doc) => !q || `${doc.plate} ${doc.type} ${doc.number}`.toLowerCase().includes(q)).map((doc) => {
+            const days = getDaysUntil(doc.expiry);
+            const expired = days < 0;
+            const soon = days >= 0 && days <= 30;
+            return (
+              <div key={doc.id} className={`rounded-xl border p-3.5 flex items-center justify-between gap-3 ${cardCls}`}>
+                <div className="flex items-center gap-2.5">
+                  <FileText className="w-4 h-4 text-slate-400" />
+                  <div>
+                    <div className="text-xs font-bold"><span className="font-mono-num">{doc.plate}</span> — {doc.type}</div>
+                    <div className={`text-[11px] font-mono-num ${mutedText}`}>No: {doc.number} &bull; Expiry: {formatDateShort(doc.expiry)}</div>
+                  </div>
+                </div>
+                <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase font-mono-num ${expired ? 'bg-rose-500/15 text-[#E11D48]' : soon ? 'bg-amber-500/15 text-[#D97706]' : 'bg-emerald-500/15 text-[#059669]'}`}>
+                  {expired ? `Expired ${Math.abs(days)}d` : soon ? `Due in ${days}d` : 'Valid'}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {tab === 'reports' && (
+        <div className="space-y-3">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+            <div className={`rounded-xl border border-t-[3px] border-t-[#059669] p-3.5 ${cardCls}`}>
+              <div className="text-[10px] font-bold uppercase text-slate-400 flex items-center gap-1"><Award className="w-3.5 h-3.5 text-[#059669]" /> Most Trips</div>
+              <div className="font-display text-sm font-bold mt-1">{driverStats[0]?.name || '—'}</div>
+              <div className="text-[11px] text-[#059669] font-mono-num">{driverStats[0]?.tripCount || 0} trips &bull; {driverStats[0]?.dist || 0} km</div>
+            </div>
+            <div className={`rounded-xl border border-t-[3px] border-t-[#0B193C] p-3.5 ${cardCls}`}>
+              <div className="text-[10px] font-bold uppercase text-slate-400 flex items-center gap-1"><Fuel className="w-3.5 h-3.5 text-blue-500" /> Best Mileage</div>
+              <div className="font-display text-sm font-bold mt-1">{[...driverStats].sort((a, b) => b.kmpl - a.kmpl)[0]?.name || '—'}</div>
+              <div className="text-[11px] text-blue-500 font-mono-num">{([...driverStats].sort((a, b) => b.kmpl - a.kmpl)[0]?.kmpl || 0).toFixed(2)} km/L</div>
+            </div>
+            <div className={`rounded-xl border border-t-[3px] border-t-[#D97706] p-3.5 flex items-center justify-between ${cardCls}`}>
+              <div>
+                <div className="text-[10px] font-bold uppercase text-slate-400">Export Report</div>
+                <div className="text-xs font-semibold mt-1">Driver &amp; Fuel CSV</div>
+              </div>
+              <button onClick={() => { downloadCSV('veltrix-fleet-report.csv', ['Driver', 'Plate', 'Trips', 'Distance', 'Fuel(L)', 'km/L', 'Idle(h)'], driverStats.map((d) => [d.name, d.plate, d.tripCount, d.dist, d.fuel, d.kmpl.toFixed(2), d.idle.toFixed(1)])); showToast('Fleet Report CSV exported'); }} className="px-3 py-1.5 rounded-lg bg-[#0B193C] text-white text-xs font-semibold">CSV</button>
+            </div>
+          </div>
+
+          <div className={`rounded-xl border overflow-hidden ${cardCls}`}>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left min-w-[560px] text-xs">
+                <thead className={`text-[10px] font-bold uppercase border-b ${dark ? 'bg-[#070D19] border-[#1E293B] text-slate-400' : 'bg-[#F8FAFC] border-[#E2E8F0] text-slate-500'}`}>
+                  <tr><th className="p-2.5">Driver</th><th className="p-2.5">Truck</th><th className="p-2.5 text-right">Trips</th><th className="p-2.5 text-right">Distance</th><th className="p-2.5 text-right">Fuel (L)</th><th className="p-2.5 text-right">km / L</th><th className="p-2.5 text-right">Idle</th></tr>
+                </thead>
+                <tbody className="divide-y divide-slate-500/15">
+                  {driverStats.map((d) => (
+                    <tr key={d.id}>
+                      <td className="p-2.5 font-bold">{d.name}</td>
+                      <td className="p-2.5 font-mono-num">{d.plate}</td>
+                      <td className="p-2.5 text-right font-mono-num">{d.tripCount}</td>
+                      <td className="p-2.5 text-right font-mono-num">{d.dist} km</td>
+                      <td className="p-2.5 text-right font-mono-num">{d.fuel} L</td>
+                      <td className="p-2.5 text-right font-mono-num font-bold text-[#059669]">{d.fuel > 0 ? d.kmpl.toFixed(2) : '—'}</td>
+                      <td className="p-2.5 text-right font-mono-num text-[#D97706]">{d.idle.toFixed(1)}h</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <Modal open={truckModal} onClose={() => setTruckModal(false)} title="Add New Truck" dark={dark}>
+        <form onSubmit={(e) => { e.preventDefault(); setFleet((p) => [{ id: 'F-' + Date.now(), plate: tForm.plate.toUpperCase(), model: tForm.model.toUpperCase(), driver: tForm.driver, status: tForm.status }, ...p]); setTruckModal(false); showToast('Truck added'); }} className="space-y-2.5">
+          <input required value={tForm.plate} onChange={(e) => setTForm({ ...tForm, plate: e.target.value })} placeholder="Plate No (e.g. CG13BC0148)" className={`w-full px-2.5 py-1.5 text-xs font-mono-num rounded-lg border ${inputCls}`} />
+          <input required value={tForm.model} onChange={(e) => setTForm({ ...tForm, model: e.target.value })} placeholder="Model (e.g. TATA PRIMA 4028.S)" className={`w-full px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`} />
+          <input required value={tForm.driver} onChange={(e) => setTForm({ ...tForm, driver: e.target.value })} placeholder="Assigned Driver" className={`w-full px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`} />
+          <button type="submit" className="w-full py-2 rounded-lg bg-[#0B193C] text-white text-xs font-bold uppercase">Save Truck</button>
+        </form>
+      </Modal>
+
+      <Modal open={maintModal} onClose={() => setMaintModal(false)} title="Log Maintenance" dark={dark}>
+        <form onSubmit={handleSaveMaint} className="space-y-2.5">
+          <select value={mForm.plate} onChange={(e) => setMForm({ ...mForm, plate: e.target.value })} className={`w-full px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`}>{fleet.map((f) => <option key={f.id} value={f.plate}>{f.plate}</option>)}</select>
+          <input required value={mForm.type} onChange={(e) => setMForm({ ...mForm, type: e.target.value })} placeholder="Service / Issue" className={`w-full px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`} />
+          <div className="grid grid-cols-2 gap-2">
+            <input type="date" required value={mForm.date} onChange={(e) => setMForm({ ...mForm, date: e.target.value })} className={`px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`} />
+            <input type="number" required value={mForm.cost} onChange={(e) => setMForm({ ...mForm, cost: e.target.value })} placeholder="Cost (₹)" className={`px-2.5 py-1.5 text-xs font-mono-num rounded-lg border ${inputCls}`} />
+          </div>
+          <input value={mForm.notes} onChange={(e) => setMForm({ ...mForm, notes: e.target.value })} placeholder="Workshop notes" className={`w-full px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`} />
+          <button type="submit" className="w-full py-2 rounded-lg bg-[#D97706] text-white text-xs font-bold uppercase">Save &amp; Sync to Ledger</button>
+        </form>
+      </Modal>
+
+      <Modal open={driverModal} onClose={() => setDriverModal(false)} title="Add Driver" dark={dark}>
+        <form onSubmit={(e) => { e.preventDefault(); setDrivers((p) => [{ id: 'D-' + Date.now(), ...dForm }, ...p]); setDriverModal(false); showToast('Driver added'); }} className="space-y-2.5">
+          <input required value={dForm.name} onChange={(e) => setDForm({ ...dForm, name: e.target.value })} placeholder="Driver Name" className={`w-full px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`} />
+          <input required value={dForm.phone} onChange={(e) => setDForm({ ...dForm, phone: e.target.value })} placeholder="Phone Number" className={`w-full px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`} />
+          <select value={dForm.plate} onChange={(e) => setDForm({ ...dForm, plate: e.target.value })} className={`w-full px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`}>{fleet.map((f) => <option key={f.id} value={f.plate}>{f.plate}</option>)}</select>
+          <button type="submit" className="w-full py-2 rounded-lg bg-[#0B193C] text-white text-xs font-bold uppercase">Save Driver</button>
+        </form>
+      </Modal>
+
+      <Modal open={docModal} onClose={() => setDocModal(false)} title="Add Document" dark={dark}>
+        <form onSubmit={(e) => { e.preventDefault(); setDocs((p) => [{ id: 'DOC-' + Date.now(), ...docForm }, ...p]); setDocModal(false); showToast('Document saved'); }} className="space-y-2.5">
+          <select value={docForm.plate} onChange={(e) => setDocForm({ ...docForm, plate: e.target.value })} className={`w-full px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`}>{fleet.map((f) => <option key={f.id} value={f.plate}>{f.plate}</option>)}</select>
+          <input required value={docForm.type} onChange={(e) => setDocForm({ ...docForm, type: e.target.value })} placeholder="Type (Insurance / PUC / Permit)" className={`w-full px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`} />
+          <input required value={docForm.number} onChange={(e) => setDocForm({ ...docForm, number: e.target.value })} placeholder="Document Number" className={`w-full px-2.5 py-1.5 text-xs font-mono-num rounded-lg border ${inputCls}`} />
+          <input type="date" required value={docForm.expiry} onChange={(e) => setDocForm({ ...docForm, expiry: e.target.value })} className={`w-full px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`} />
+          <button type="submit" className="w-full py-2 rounded-lg bg-[#0B193C] text-white text-xs font-bold uppercase">Save Document</button>
+        </form>
+      </Modal>
+    </div>
+  );
+}
+
+// ============================================================================
+// 9. LIVE GPS TRACKING (EMBEDDED MAPS, GEOLOCATION WATCH & LIVE TIMERS)
+// ============================================================================
+function LiveGpsView({ fleet, trips, gpsData, setGpsData, dark, cardCls, headingText, mutedText, inputCls, showToast }) {
+  const [selectedPlate, setSelectedPlate] = useState(fleet[0]?.plate || 'CG13BC0148');
+  const [linkModal, setLinkModal] = useState(false);
+  const [linkPlate, setLinkPlate] = useState(fleet[0]?.plate || 'CG13BC0148');
+  const [linkUrl, setLinkUrl] = useState('');
+  const [openLogPlate, setOpenLogPlate] = useState('');
+  const [watching, setWatching] = useState(false);
+  const watchRef = useRef(null);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setGpsData((prev) => {
+        const next = { ...prev };
+        Object.keys(next).forEach((plate) => {
+          const rec = next[plate];
+          if (!rec) return;
+          next[plate] = {
+            ...rec,
+            moveSec: rec.state === 'moving' ? (rec.moveSec || 0) + 1 : (rec.moveSec || 0),
+            idleSec: rec.state !== 'moving' ? (rec.idleSec || 0) + 1 : (rec.idleSec || 0)
+          };
+        });
+        return next;
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [setGpsData]);
+
+  useEffect(() => () => {
+    if (watchRef.current !== null && navigator.geolocation) {
+      navigator.geolocation.clearWatch(watchRef.current);
+    }
+  }, []);
+
+  const toggleLiveWatch = () => {
+    if (watching) {
+      if (watchRef.current !== null && navigator.geolocation) navigator.geolocation.clearWatch(watchRef.current);
+      watchRef.current = null;
+      setWatching(false);
+      showToast('Live GPS Watch stopped');
+      return;
+    }
+    if (!navigator.geolocation) return showToast('Geolocation not supported in browser', 'danger');
+    setWatching(true);
+    showToast(`Watching live GPS for ${selectedPlate}`);
+    watchRef.current = navigator.geolocation.watchPosition(
+      (pos) => {
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        setGpsData((prev) => ({
+          ...prev,
+          [selectedPlate]: {
+            ...(prev[selectedPlate] || { state: 'moving', moveSec: 0, idleSec: 0, logs: [] }),
+            lat, lng, url: `https://www.google.com/maps?q=${lat},${lng}`, state: 'moving'
+          }
+        }));
+      },
+      () => {
+        setWatching(false);
+        showToast('GPS permission denied or unavailable', 'danger');
+      },
+      { enableHighAccuracy: true, maximumAge: 5000 }
+    );
+  };
+
+  const activeGps = gpsData[selectedPlate] || { lat: 22.3595, lng: 82.7501, state: 'idle', moveSec: 0, idleSec: 0, logs: [] };
+  const embedSrc = `https://maps.google.com/maps?q=${activeGps.lat},${activeGps.lng}&z=14&output=embed`;
+
+  const handleSaveLink = (e) => {
+    e.preventDefault();
+    const coords = extractCoordsFromUrl(linkUrl);
+    setGpsData((prev) => ({
+      ...prev,
+      [linkPlate]: {
+        ...(prev[linkPlate] || { state: 'idle', moveSec: 0, idleSec: 0, logs: [] }),
+        url: linkUrl,
+        lat: coords ? coords.lat : (prev[linkPlate]?.lat || 22.3595),
+        lng: coords ? coords.lng : (prev[linkPlate]?.lng || 82.7501)
+      }
+    }));
+    setSelectedPlate(linkPlate);
+    setLinkModal(false);
+    setLinkUrl('');
+    showToast(coords ? `Coordinates extracted for ${linkPlate}` : `GPS link saved for ${linkPlate}`);
+  };
+
+  return (
+    <div className="space-y-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div><h1 className={`font-display text-lg font-extrabold tracking-tight ${headingText}`}>Live GPS Tracking</h1><p className={`text-[11px] ${mutedText}`}>Embedded Google Maps, browser geolocation &amp; live movement/idle telemetry</p></div>
+        <div className="flex flex-wrap gap-1.5">
+          <button onClick={toggleLiveWatch} className={`px-3 py-1.5 rounded-lg text-white text-xs font-semibold flex items-center gap-1.5 ${watching ? 'bg-[#E11D48]' : 'bg-[#059669]'}`}>
+            <Radio className="w-3.5 h-3.5" /> {watching ? 'Stop Live Watch' : 'Start Live GPS Watch'}
+          </button>
+          <button onClick={() => { setLinkPlate(selectedPlate); setLinkModal(true); }} className="px-3 py-1.5 rounded-lg bg-[#0B193C] text-white text-xs font-semibold flex items-center gap-1.5">
+            <Locate className="w-3.5 h-3.5" /> Add GPS Link
+          </button>
+        </div>
+      </div>
+
+      {/* Embedded Map */}
+      <div className={`rounded-xl border border-t-[3px] border-t-[#0B193C] overflow-hidden ${cardCls}`}>
+        <div className={`px-3.5 py-2 border-b flex items-center justify-between text-xs ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-[#F8FAFC] border-[#E2E8F0]'}`}>
+          <span className="font-mono-num font-bold flex items-center gap-1.5"><MapPin className="w-3.5 h-3.5 text-[#059669]" /> {selectedPlate} ({Number(activeGps.lat).toFixed(4)}, {Number(activeGps.lng).toFixed(4)})</span>
+          <a href={`https://www.google.com/maps?q=${activeGps.lat},${activeGps.lng}`} target="_blank" rel="noreferrer" className="text-[11px] font-semibold text-blue-500 flex items-center gap-1">Open Full Map <ExternalLink className="w-3 h-3" /></a>
+        </div>
+        <iframe title="Live GPS Map" src={embedSrc} className="w-full h-56 border-0 bg-slate-200" loading="lazy" />
+      </div>
+
+      {/* Vehicle Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+        {fleet.map((v) => {
+          const g = gpsData[v.plate] || { lat: 22.0797, lng: 82.1409, state: 'idle', moveSec: 0, idleSec: 0, logs: [] };
+          const activeTrip = trips.find((t) => t.plate === v.plate && t.status === 'ongoing');
+          const isMoving = g.state === 'moving';
+          const logOpen = openLogPlate === v.plate;
+          return (
+            <div
+              key={v.id}
+              onClick={() => setSelectedPlate(v.plate)}
+              className={`rounded-xl border p-3.5 space-y-2.5 cursor-pointer ${selectedPlate === v.plate ? 'border-[#059669] ring-1 ring-[#059669]' : ''} ${cardCls}`}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="font-mono-num text-sm font-bold">{v.plate}</div>
+                  <div className={`text-[11px] ${mutedText}`}>{v.driver} &bull; {v.model}</div>
+                  {activeTrip && <div className="text-[10px] font-bold text-[#059669] mt-0.5">Trip {activeTrip.id}: {activeTrip.origin} → {activeTrip.destination}</div>}
+                </div>
+                <span className={`px-2 py-0.5 rounded text-[9px] font-bold uppercase ${isMoving ? 'bg-emerald-500/15 text-[#059669]' : 'bg-amber-500/15 text-[#D97706]'}`}>{g.state}</span>
+              </div>
+
+              <div className={`grid grid-cols-2 gap-2 p-2 rounded-lg border text-xs ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-[#F8FAFC] border-[#E2E8F0]'}`}>
+                <div><div className="text-[9px] font-bold uppercase text-slate-400">Movement Time</div><div className="font-mono-num font-bold text-[#059669]">{formatDuration(g.moveSec)}</div></div>
+                <div><div className="text-[9px] font-bold uppercase text-slate-400">Idle Time</div><div className="font-mono-num font-bold text-[#D97706]">{formatDuration(g.idleSec)}</div></div>
+              </div>
+
+              {logOpen && (
+                <div className={`p-2 rounded-lg border text-[11px] space-y-1 ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-slate-50 border-[#E2E8F0]'}`}>
+                  {(g.logs || []).length === 0 ? (
+                    <div className="text-slate-400 text-center py-1">No state transitions logged yet.</div>
+                  ) : (
+                    g.logs.map((l, i) => (
+                      <div key={i} className="flex justify-between font-mono-num">
+                        <span className={`uppercase font-bold ${l.type === 'moving' ? 'text-[#059669]' : 'text-[#D97706]'}`}>{l.type}</span>
+                        <span className="text-slate-400">{l.start} – {l.end}</span>
+                        <span className="font-bold">{l.duration}</span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1">
+                <button
+                  type="button"
+                  onClick={(e) => { e.stopPropagation(); setOpenLogPlate(logOpen ? '' : v.plate); }}
+                  className="text-[10px] font-semibold text-slate-400 flex items-center gap-1 hover:text-[#059669]"
+                >
+                  <Clock className="w-3 h-3" /> {logOpen ? 'Hide Log' : `Activity Log (${(g.logs || []).length})`}
+                  {logOpen ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                </button>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setGpsData((p) => ({ ...p, [v.plate]: { ...g, moveSec: 0, idleSec: 0, logs: [] } }));
+                      showToast(`Timers reset for ${v.plate}`);
+                    }}
+                    className={`p-1 rounded border text-slate-400 hover:text-[#E11D48] ${dark ? 'border-slate-700' : 'border-[#E2E8F0]'}`}
+                    title="Reset Timers"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setGpsData((p) => ({ ...p, [v.plate]: { ...g, state: isMoving ? 'idle' : 'moving' } }));
+                      showToast(`${v.plate} set to ${isMoving ? 'IDLE' : 'MOVING'}`);
+                    }}
+                    className="px-2.5 py-1 rounded bg-[#0B193C] text-white text-[10px] font-bold uppercase"
+                  >
+                    Toggle State
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <Modal open={linkModal} onClose={() => setLinkModal(false)} title="Link GPS Tracker" dark={dark}>
+        <form onSubmit={handleSaveLink} className="space-y-2.5">
+          <select value={linkPlate} onChange={(e) => setLinkPlate(e.target.value)} className={`w-full px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`}>{fleet.map((f) => <option key={f.id} value={f.plate}>{f.plate}</option>)}</select>
+          <input type="url" required value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)} placeholder="https://www.google.com/maps?q=22.3595,82.7501" className={`w-full px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`} />
+          <button type="submit" className="w-full py-2 rounded-lg bg-[#0B193C] text-white text-xs font-bold uppercase">Save &amp; Show on Map</button>
+        </form>
+      </Modal>
+    </div>
+  );
+}
+
+// ============================================================================
+// 10. PROFILE SETTINGS & ADMIN MANAGE USERS MODAL
+// ============================================================================
+function ProfileSettingsModal({ open, onClose, initialTab, activeUser, users, setUsers, securityPin, setSecurityPin, isAdmin, dark, inputCls, showToast }) {
+  const [tab, setTab] = useState(initialTab || 'profile');
+  const [form, setForm] = useState({ ...activeUser, newPin: securityPin });
+  const [newUser, setNewUser] = useState({ name: '', email: '', phone: '', role: 'staff', designation: 'Field Munshi', password: 'staff' });
+
+  useEffect(() => {
+    if (open) {
+      setTab(initialTab || 'profile');
+      setForm({ ...activeUser, newPin: securityPin });
+    }
+  }, [open, initialTab, activeUser, securityPin]);
+
+  const handleSaveProfile = (e) => {
+    e.preventDefault();
+    const initials = (form.name || 'VT').trim().split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+    setUsers((prev) => prev.map((u) => (u.id === activeUser.id ? { ...u, name: form.name, email: form.email, phone: form.phone, designation: form.designation, avatarInitials: initials } : u)));
+    if (isAdmin && /^\d{4}$/.test(form.newPin || '')) setSecurityPin(form.newPin);
+    showToast('Profile updated');
+    onClose();
+  };
+
+  const handleAddUser = (e) => {
+    e.preventDefault();
+    if (!newUser.name.trim() || !newUser.email.trim()) return;
+    const initials = newUser.name.trim().split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+    setUsers((prev) => [...prev, { ...newUser, id: 'U-' + Date.now(), avatarInitials: initials, active: true }]);
+    setNewUser({ name: '', email: '', phone: '', role: 'staff', designation: 'Field Munshi', password: 'staff' });
+    showToast(`Added ${newUser.role.toUpperCase()} account`);
+  };
+
+  return (
+    <Modal open={open} onClose={onClose} title="Profile & Access Control" subtitle={`${activeUser.name} • ${activeUser.role.toUpperCase()}`} dark={dark} maxWidth="max-w-lg">
+      <div className="space-y-3.5">
+        <div className={`grid ${isAdmin ? 'grid-cols-2' : 'grid-cols-1'} gap-1 p-1 rounded-lg border ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-slate-100 border-[#E2E8F0]'}`}>
+          <button onClick={() => setTab('profile')} className={`py-1.5 rounded-md text-xs font-bold uppercase ${tab === 'profile' ? 'bg-[#0B193C] text-white' : 'text-slate-500'}`}>My Profile</button>
+          {isAdmin && <button onClick={() => setTab('users')} className={`py-1.5 rounded-md text-xs font-bold uppercase ${tab === 'users' ? 'bg-[#0B193C] text-white' : 'text-slate-500'}`}>Manage Users ({users.length})</button>}
+        </div>
+
+        {tab === 'profile' ? (
+          <form onSubmit={handleSaveProfile} className="space-y-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div><label className="text-[10px] font-bold uppercase text-slate-400">Full Name</label><input required value={form.name || ''} onChange={(e) => setForm({ ...form, name: e.target.value })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border ${inputCls}`} /></div>
+              <div><label className="text-[10px] font-bold uppercase text-slate-400">Email</label><input type="email" required value={form.email || ''} onChange={(e) => setForm({ ...form, email: e.target.value })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border ${inputCls}`} /></div>
+              <div><label className="text-[10px] font-bold uppercase text-slate-400">Phone</label><input value={form.phone || ''} onChange={(e) => setForm({ ...form, phone: e.target.value })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-mono-num font-semibold rounded-lg border ${inputCls}`} /></div>
+              <div><label className="text-[10px] font-bold uppercase text-slate-400">Designation</label><input value={form.designation || ''} onChange={(e) => setForm({ ...form, designation: e.target.value })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border ${inputCls}`} /></div>
+              {isAdmin && (
+                <div className="sm:col-span-2">
+                  <label className="text-[10px] font-bold uppercase text-[#059669]">Admin Delete PIN (4 digits)</label>
+                  <input maxLength={4} value={form.newPin || ''} onChange={(e) => setForm({ ...form, newPin: e.target.value.replace(/\D/g, '').slice(0, 4) })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-mono-num font-bold tracking-widest rounded-lg border ${inputCls}`} />
+                </div>
+              )}
+            </div>
+            <button type="submit" className="w-full py-2 rounded-lg bg-[#0B193C] text-white text-xs font-bold uppercase">Save Profile Changes</button>
+          </form>
+        ) : (
+          <div className="space-y-3">
+            <div className="space-y-1.5 max-h-48 overflow-y-auto vt-scroll">
+              {users.map((u) => (
+                <div key={u.id} className={`p-2.5 rounded-lg border flex items-center justify-between gap-2 ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-slate-50 border-[#E2E8F0]'}`}>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2"><span className="text-xs font-bold truncate">{u.name}</span><span className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${u.role === 'admin' ? 'bg-emerald-500/15 text-[#059669]' : 'bg-amber-500/15 text-[#D97706]'}`}>{u.role}</span></div>
+                    <div className="text-[11px] text-slate-400 truncate">{u.email}</div>
+                  </div>
+                  {u.id !== activeUser.id && (
+                    <button onClick={() => { setUsers((p) => p.filter((x) => x.id !== u.id)); showToast(`Removed ${u.name}`, 'danger'); }} className="p-1.5 rounded-lg text-[#E11D48] hover:bg-rose-500/10"><Trash2 className="w-3.5 h-3.5" /></button>
+                  )}
+                </div>
+              ))}
+            </div>
+            <form onSubmit={handleAddUser} className="pt-2.5 border-t border-slate-500/15 space-y-2">
+              <div className="text-[10px] font-bold uppercase text-slate-400">Add New Account</div>
+              <div className="grid grid-cols-2 gap-2">
+                <input required value={newUser.name} onChange={(e) => setNewUser({ ...newUser, name: e.target.value })} placeholder="Full Name" className={`px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`} />
+                <input type="email" required value={newUser.email} onChange={(e) => setNewUser({ ...newUser, email: e.target.value })} placeholder="Email" className={`px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`} />
+                <input value={newUser.phone} onChange={(e) => setNewUser({ ...newUser, phone: e.target.value })} placeholder="Phone" className={`px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`} />
+                <select value={newUser.role} onChange={(e) => setNewUser({ ...newUser, role: e.target.value })} className={`px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`}><option value="staff">Staff / Munshi</option><option value="admin">Admin</option></select>
+              </div>
+              <button type="submit" className="w-full py-2 rounded-lg bg-[#059669] text-white text-xs font-bold uppercase">+ Add User Account</button>
+            </form>
+          </div>
+        )}
+      </div>
+    </Modal>
+  );
+}
