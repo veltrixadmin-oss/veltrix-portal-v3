@@ -242,8 +242,6 @@ const Modal = ({ open, onClose, title, subtitle, maxWidth = 'max-w-lg', dark, ch
   return typeof document !== 'undefined' ? createPortal(node, document.body) : node;
 };
 
-// ... existing code ...
-  return typeof document !== 'undefined' ? createPortal(node, document.body) : node;
 
 const PinModal = ({ open, title, message, expectedPin, dark, onClose, onConfirm }) => {
   const [pin, setPin] = useState(['', '', '', '']);
