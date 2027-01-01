@@ -15,6 +15,7 @@ import {
   ResponsiveContainer, Bar, XAxis, YAxis, Tooltip,
   CartesianGrid, ComposedChart, Line, PieChart, Pie, Cell
 } from 'recharts';
+import { supabase } from './lib/supabaseClient';
 
 // ============================================================================
 // 1. CONSTANTS, FORMATTING & SEED DATA (veltrix_portal_state_v3)
@@ -123,187 +124,15 @@ const INITIAL_STATE = {
   role: 'admin',
   activeUserId: 'U-ADMIN',
   users: INITIAL_USERS,
-  banks: [
-    { id: 'B-1', name: 'Bandhan Bank', accountNo: '50100123455795', last4: '5795', balance: 485000 },
-    { id: 'B-2', name: 'HDFC Bank', accountNo: '50200089412210', last4: '2210', balance: 215000 }
-  ],
-  fleet: [
-    { id: 'F-1', plate: 'CG13BC0148', model: 'ASHOK LEYLAND 4220 | MULTI-AXLE', driver: 'Rajesh Verma', status: 'on-trip' },
-    { id: 'F-2', plate: 'CG12AT8821', model: 'TATA PRIMA 4028.S | TIPPER', driver: 'Amit Patel', status: 'active' },
-    { id: 'F-3', plate: 'CG10BG4419', model: 'BHARATBENZ 3523R | COAL HAULER', driver: 'Suresh Yadav', status: 'on-trip' },
-    { id: 'F-4', plate: 'JH02AK9012', model: 'TATA SIGNA 4825.TK', driver: 'Manoj Tiwari', status: 'maintenance' }
-  ],
-  drivers: [
-    { id: 'D-1', name: 'Rajesh Verma', phone: '+91 98261 11220', plate: 'CG13BC0148', status: 'on-trip', baseSalary: 18000 },
-    { id: 'D-2', name: 'Amit Patel', phone: '+91 94255 77889', plate: 'CG12AT8821', status: 'available', baseSalary: 18500 },
-    { id: 'D-3', name: 'Suresh Yadav', phone: '+91 98261 33445', plate: 'CG10BG4419', status: 'on-trip', baseSalary: 17500 },
-    { id: 'D-4', name: 'Manoj Tiwari', phone: '+91 97550 61209', plate: 'JH02AK9012', status: 'on-leave', baseSalary: 17000 }
-  ],
-  docs: [
-    { id: 'DOC-1', plate: 'CG13BC0148', type: 'National Permit', number: 'NP-CG-2026-881', expiry: '2027-08-15' },
-    { id: 'DOC-2', plate: 'CG13BC0148', type: 'RC (Registration)', number: 'RC-CG13-0148', expiry: '2031-04-10' },
-    { id: 'DOC-3', plate: 'CG12AT8821', type: 'Insurance', number: 'INS-2026-4410', expiry: '2027-01-12' },
-    { id: 'DOC-4', plate: 'CG10BG4419', type: 'Fitness Certificate', number: 'FIT-CG10-4419', expiry: '2027-06-20' },
-    { id: 'DOC-5', plate: 'JH02AK9012', type: 'PUC Certificate', number: 'PUC-JH-9012', expiry: '2026-12-20' },
-    { id: 'DOC-6', plate: 'JH02AK9012', type: 'National Permit', number: 'NP-JH-9012', expiry: '2027-05-05' }
-  ],
-  trips: [
-    {
-      id: 'DEC2601', date: '2026-12-28', plate: 'CG13BC0148', status: 'ongoing', client: 'BALCO',
-      challanNo: '2251', material: 'COAL', origin: 'JAMPALI', destination: 'BALCO',
-      ratePerTon: 770, loadQty: 32, totalFare: 24640, advancePayment: 10000, days: 1,
-      paymentReceived: false, distance: 218, fuelLitres: 56, idleHours: 1.2,
-      payments: [],
-      expenses: [
-        { id: 'E-101', category: 'Diesel Expense', amount: 4800 },
-        { id: 'E-102', category: 'Toll', amount: 1050 },
-        { id: 'E-103', category: 'Food', amount: 550 }
-      ]
-    },
-    {
-      id: 'DEC2602', date: '2026-12-25', plate: 'CG12AT8821', status: 'completed', client: 'JINDAL POWER',
-      challanNo: '2248', material: 'COAL', origin: 'DIPKA', destination: 'RAIGARH',
-      ratePerTon: 805, loadQty: 40, totalFare: 32200, advancePayment: 15000, days: 2,
-      paymentReceived: true, distance: 312, fuelLitres: 78, idleHours: 0.8,
-      payments: [{ date: '2026-12-27', amount: 17200, note: 'NEFT Final' }],
-      expenses: [
-        { id: 'E-201', category: 'Diesel Expense', amount: 6900 },
-        { id: 'E-202', category: 'Munshi Fee', amount: 600 },
-        { id: 'E-203', category: 'Toll', amount: 1200 }
-      ]
-    },
-    {
-      id: 'DEC2603', date: '2026-12-29', plate: 'CG10AW4412', status: 'ongoing', client: 'NTPC',
-      challanNo: '2256', material: 'COAL', origin: 'GEVRA', destination: 'KORBA',
-      ratePerTon: 760, loadQty: 36, totalFare: 27360, advancePayment: 12000, days: 1,
-      paymentReceived: false, distance: 195, fuelLitres: 51, idleHours: 1.4,
-      payments: [],
-      expenses: [
-        { id: 'E-301', category: 'Diesel Expense', amount: 4600 },
-        { id: 'E-302', category: 'Driver', amount: 1400 }
-      ]
-    },
-    {
-      id: 'DEC2604', date: '2026-12-18', plate: 'CG13BC0148', status: 'completed', client: 'BALCO',
-      challanNo: '2234', material: 'COAL', origin: 'JAMPALI', destination: 'BALCO',
-      ratePerTon: 770, loadQty: 34, totalFare: 26180, advancePayment: 12000, days: 1,
-      paymentReceived: true, distance: 220, fuelLitres: 55, idleHours: 0.9,
-      payments: [{ date: '2026-12-20', amount: 14180, note: 'RTGS Settled' }],
-      expenses: [
-        { id: 'E-401', category: 'Diesel Expense', amount: 4950 },
-        { id: 'E-402', category: 'Toll', amount: 1050 }
-      ]
-    },
-    {
-      id: 'NOV2601', date: '2026-11-24', plate: 'JH02BK7710', status: 'completed', client: 'PRTPL',
-      challanNo: '2194', material: 'FLY ASH', origin: 'DIPKA', destination: 'KORBA',
-      ratePerTon: 810, loadQty: 34, totalFare: 27540, advancePayment: 12000, days: 1,
-      paymentReceived: false, distance: 265, fuelLitres: 68, idleHours: 1.8,
-      payments: [],
-      expenses: [
-        { id: 'E-501', category: 'Diesel Expense', amount: 5800 },
-        { id: 'E-502', category: 'Driver', amount: 1500 },
-        { id: 'E-503', category: 'Commission', amount: 900 }
-      ]
-    },
-    {
-      id: 'NOV2602', date: '2026-11-16', plate: 'CG12AT8821', status: 'completed', client: 'JINDAL POWER',
-      challanNo: '2180', material: 'COAL', origin: 'GEVRA', destination: 'RAIGARH',
-      ratePerTon: 820, loadQty: 38, totalFare: 31160, advancePayment: 15000, days: 2,
-      paymentReceived: true, distance: 308, fuelLitres: 76, idleHours: 0.7,
-      payments: [{ date: '2026-11-19', amount: 16160, note: 'IMPS Final' }],
-      expenses: [
-        { id: 'E-601', category: 'Diesel Expense', amount: 6500 },
-        { id: 'E-602', category: 'Toll', amount: 1200 },
-        { id: 'E-603', category: 'Food', amount: 600 }
-      ]
-    }
-  ],
-  ledger: [
-    { id: 'L-101', date: '2026-12-29', time: '08:40', tripId: 'DEC2603', vehicle: 'CG10AW4412', type: 'income', category: 'ADVANCE', desc: 'NTPC Dispatch Advance', amount: 12000, paidBy: 'Company', bankId: 'B-2', source: 'Trip' },
-    { id: 'E-301', date: '2026-12-29', time: '09:55', tripId: 'DEC2603', vehicle: 'CG10AW4412', type: 'expense', category: 'DIESEL EXPENSE', desc: 'IOCL Gevra Highway Pump', amount: 4600, paidBy: 'Company', bankId: 'B-1', source: 'SMS' },
-    { id: 'E-302', date: '2026-12-29', time: '11:20', tripId: 'DEC2603', vehicle: 'CG10AW4412', type: 'expense', category: 'DRIVER', desc: 'Driver Trip Bhatta', amount: 1400, paidBy: 'Anand', bankId: '', source: 'LedgerBook' },
-    { id: 'MNT-1', date: '2026-12-29', time: '16:10', tripId: '', vehicle: 'JH02BK7710', type: 'expense', category: 'MAINTENANCE', desc: 'Brake / Suspension — Front lining & drum service', amount: 8400, paidBy: 'Company', bankId: 'B-1', source: 'Maintenance' },
-    { id: 'L-102', date: '2026-12-28', time: '09:15', tripId: 'DEC2601', vehicle: 'CG13BC0148', type: 'income', category: 'ADVANCE', desc: 'BALCO Freight Advance', amount: 10000, paidBy: 'Company', bankId: 'B-2', source: 'Trip' },
-    { id: 'E-101', date: '2026-12-28', time: '10:42', tripId: 'DEC2601', vehicle: 'CG13BC0148', type: 'expense', category: 'DIESEL EXPENSE', desc: 'HP Fuel Station Highway', amount: 4800, paidBy: 'Company', bankId: 'B-1', source: 'SMS' },
-    { id: 'E-102', date: '2026-12-28', time: '13:08', tripId: 'DEC2601', vehicle: 'CG13BC0148', type: 'expense', category: 'TOLL', desc: 'FASTag Korba Plaza', amount: 1050, paidBy: 'Anand', bankId: '', source: 'Manual' },
-    { id: 'E-103', date: '2026-12-28', time: '14:25', tripId: 'DEC2601', vehicle: 'CG13BC0148', type: 'expense', category: 'FOOD', desc: 'Driver Meals & Dhaba', amount: 550, paidBy: 'Gautam', bankId: '', source: 'LedgerBook' },
-    { id: 'L-103', date: '2026-12-27', time: '17:30', tripId: 'DEC2602', vehicle: 'CG12AT8821', type: 'income', category: 'TRIP FARE', desc: 'Jindal Power Final Settlement', amount: 17200, paidBy: 'Company', bankId: 'B-1', source: 'Trip' },
-    { id: 'E-201', date: '2026-12-25', time: '10:12', tripId: 'DEC2602', vehicle: 'CG12AT8821', type: 'expense', category: 'DIESEL EXPENSE', desc: 'BPCL Dipka Fuel', amount: 6900, paidBy: 'Company', bankId: 'B-1', source: 'Trip' },
-    { id: 'E-202', date: '2026-12-25', time: '12:05', tripId: 'DEC2602', vehicle: 'CG12AT8821', type: 'expense', category: 'MUNSHI FEE', desc: 'Loading Point Munshi', amount: 600, paidBy: 'Gautam', bankId: '', source: 'LedgerBook' },
-    { id: 'E-203', date: '2026-12-25', time: '15:18', tripId: 'DEC2602', vehicle: 'CG12AT8821', type: 'expense', category: 'TOLL', desc: 'Raigarh Highway Toll', amount: 1200, paidBy: 'Company', bankId: 'B-2', source: 'Trip' },
-    { id: 'MNT-2', date: '2026-12-21', time: '11:45', tripId: '', vehicle: 'CG12AT8821', type: 'expense', category: 'MAINTENANCE', desc: 'Oil & Filter Change — 40k km service', amount: 5200, paidBy: 'Company', bankId: 'B-1', source: 'Maintenance' },
-    { id: 'E-501', date: '2026-11-24', time: '09:30', tripId: 'NOV2601', vehicle: 'JH02BK7710', type: 'expense', category: 'DIESEL EXPENSE', desc: 'IOCL Dipka Diesel', amount: 5800, paidBy: 'Company', bankId: 'B-1', source: 'Trip' },
-    { id: 'MNT-3', date: '2026-11-18', time: '14:00', tripId: '', vehicle: 'CG10AW4412', type: 'expense', category: 'MAINTENANCE', desc: 'Tyre / Puncture — Rear axle retread', amount: 4100, paidBy: 'Anand', bankId: '', source: 'Maintenance' }
-  ],
-  maintLogs: [
-    { id: 'MNT-1', plate: 'JH02AK9012', type: 'Brake / Suspension', date: '2026-12-29', cost: 8400, notes: 'Front lining & drum service' },
-    { id: 'MNT-2', plate: 'CG12AT8821', type: 'Oil & Filter Change', date: '2026-12-21', cost: 5200, notes: '40k km preventive service' },
-    { id: 'MNT-3', plate: 'CG10BG4419', type: 'Tyre / Puncture', date: '2026-11-18', cost: 4100, notes: 'Rear axle retread' }
-  ],
-  driverPayouts: [
-    {
-      id: 'DP-101', driverId: 'D-1', driverName: 'Rajesh Verma', plate: 'CG13BC0148',
-      type: 'Advance Paid', date: '2026-12-10', time: '09:30', month: '2026-12', tripId: 'DEC2601',
-      grossAmount: 5000, advanceRecovery: 0, deductions: [], netAmount: 5000,
-      paidBy: 'Company', bankId: 'B-1', status: 'Paid', note: 'Mid-month family advance'
-    },
-    {
-      id: 'DP-102', driverId: 'D-1', driverName: 'Rajesh Verma', plate: 'CG13BC0148',
-      type: 'Trip Payment', date: '2026-12-28', time: '14:15', month: '2026-12', tripId: 'DEC2601',
-      grossAmount: 2200, advanceRecovery: 0, deductions: [{ note: 'Weighbridge Slip', amount: 200 }], netAmount: 2000,
-      paidBy: 'Anand', bankId: '', status: 'Paid', note: 'Jampali → Balco Trip Bhatta'
-    },
-    {
-      id: 'DP-103', driverId: 'D-2', driverName: 'Amit Patel', plate: 'CG12AT8821',
-      type: 'Monthly Salary', date: '2026-12-30', time: '11:00', month: '2026-12', tripId: '',
-      grossAmount: 18500, advanceRecovery: 2000, deductions: [{ note: 'Diesel Shortage', amount: 500 }], netAmount: 16000,
-      paidBy: 'Company', bankId: 'B-1', status: 'Paid', note: 'Dec 2026 Salary Settlement'
-    },
-    {
-      id: 'DP-104', driverId: 'D-3', driverName: 'Suresh Yadav', plate: 'CG10BG4419',
-      type: 'Advance Paid', date: '2026-12-15', time: '10:20', month: '2026-12', tripId: 'DEC2603',
-      grossAmount: 4000, advanceRecovery: 0, deductions: [], netAmount: 4000,
-      paidBy: 'Gautam', bankId: '', status: 'Paid', note: 'Route cash advance'
-    },
-    {
-      id: 'DP-105', driverId: 'D-3', driverName: 'Suresh Yadav', plate: 'CG10BG4419',
-      type: 'Trip Payment', date: '2026-12-29', time: '16:40', month: '2026-12', tripId: 'DEC2603',
-      grossAmount: 1800, advanceRecovery: 0, deductions: [], netAmount: 1800,
-      paidBy: 'Company', bankId: 'B-2', status: 'Pending', note: 'Gevra → Korba Trip Bhatta'
-    },
-    {
-      id: 'DP-106', driverId: 'D-4', driverName: 'Manoj Tiwari', plate: 'JH02AK9012',
-      type: 'Monthly Salary', date: '2026-11-30', time: '17:05', month: '2026-11', tripId: '',
-      grossAmount: 17000, advanceRecovery: 1500, deductions: [{ note: 'Challan Penalty', amount: 500 }], netAmount: 15000,
-      paidBy: 'Company', bankId: 'B-1', status: 'Paid', note: 'Nov 2026 Salary Settlement'
-    }
-  ],
-  gpsData: {
-    CG13BC0148: {
-      lat: 22.3595, lng: 82.7501, url: 'https://www.google.com/maps?q=22.3595,82.7501',
-      state: 'moving', moveSec: 5420, idleSec: 640,
-      logs: [
-        { type: 'moving', start: '08:15', end: '10:30', duration: '2h 15m' },
-        { type: 'idle', start: '10:30', end: '10:42', duration: '12m' }
-      ]
-    },
-    CG12AT8821: {
-      lat: 21.8974, lng: 83.3950, url: 'https://www.google.com/maps?q=21.8974,83.3950',
-      state: 'idle', moveSec: 2100, idleSec: 1850,
-      logs: [{ type: 'idle', start: '11:00', end: '11:30', duration: '30m' }]
-    },
-    CG10AW4412: {
-      lat: 22.3380, lng: 82.5890, url: 'https://www.google.com/maps?q=22.3380,82.5890',
-      state: 'moving', moveSec: 3840, idleSec: 420,
-      logs: [{ type: 'moving', start: '09:05', end: '10:09', duration: '1h 4m' }]
-    },
-    JH02BK7710: {
-      lat: 21.2514, lng: 81.6296, url: 'https://www.google.com/maps?q=21.2514,81.6296',
-      state: 'idle', moveSec: 0, idleSec: 4200,
-      logs: [{ type: 'idle', start: '08:00', end: '09:10', duration: '1h 10m' }]
-    }
-  }
+  banks: [],
+  fleet: [],
+  drivers: [],
+  docs: [],
+  trips: [],
+  ledger: [],
+  maintLogs: [],
+  driverPayouts: [],
+  gpsData: {}
 };
 
 const loadUnifiedState = () => {
@@ -311,15 +140,15 @@ const loadUnifiedState = () => {
     const raw = localStorage.getItem(UNIFIED_STORAGE_KEY);
     if (!raw) return INITIAL_STATE;
     const parsed = JSON.parse(raw);
-    const mergedDrivers = (Array.isArray(parsed.drivers) && parsed.drivers.length ? parsed.drivers : INITIAL_STATE.drivers).map((d, idx) => ({
+    const mergedDrivers = (Array.isArray(parsed.drivers) ? parsed.drivers : []).map((d) => ({
       ...d,
-      baseSalary: Number(d.baseSalary) || INITIAL_STATE.drivers[idx]?.baseSalary || 17500
+      baseSalary: Number(d.baseSalary) || 17500
     }));
     return {
       ...INITIAL_STATE,
       ...parsed,
       drivers: mergedDrivers,
-      driverPayouts: Array.isArray(parsed.driverPayouts) ? parsed.driverPayouts : INITIAL_STATE.driverPayouts,
+      driverPayouts: Array.isArray(parsed.driverPayouts) ? parsed.driverPayouts : [],
       users: Array.isArray(parsed.users) && parsed.users.length ? parsed.users : INITIAL_USERS,
       activeUserId: parsed.activeUserId || 'U-ADMIN'
     };
@@ -477,6 +306,134 @@ export default function App() {
   useEffect(() => {
     try { localStorage.setItem(UNIFIED_STORAGE_KEY, JSON.stringify(state)); } catch {}
   }, [state]);
+
+  // Safe, non-destructive Supabase loader (Step 7): matches your CSV schema
+  useEffect(() => {
+    let cancelled = false;
+    const loadFromSupabase = async () => {
+      try {
+        if (!import.meta.env.VITE_SUPABASE_URL || !import.meta.env.VITE_SUPABASE_ANON_KEY) return;
+
+        const [
+          tripsRes,
+          ledgerRes,
+          banksRes,
+          fleetRes,
+          driversRes,
+          docsRes,
+          payoutsRes
+        ] = await Promise.all([
+          supabase.from('trips').select('*'),
+          supabase.from('ledger').select('*'),
+          supabase.from('bank_accounts').select('*'),
+          supabase.from('fleet').select('*'),
+          supabase.from('drivers').select('*'),
+          supabase.from('documents').select('*'),
+          supabase.from('driver_payouts').select('*')
+        ]);
+
+        if (cancelled) return;
+
+        const parseJsonArray = (val) => {
+          if (Array.isArray(val)) return val;
+          if (typeof val === 'string' && val.trim()) {
+            try {
+              const parsed = JSON.parse(val);
+              return Array.isArray(parsed) ? parsed : [];
+            } catch {
+              return [];
+            }
+          }
+          return [];
+        };
+
+        setState((prev) => {
+          const next = { ...prev };
+
+          if (!tripsRes.error && Array.isArray(tripsRes.data) && tripsRes.data.length > 0) {
+            next.trips = tripsRes.data.map((t) => ({
+              ...t,
+              ratePerTon: Number(t.rate_per_ton ?? t.ratePerTon ?? 0),
+              loadQty: Number(t.load_qty ?? t.loadQty ?? 0),
+              totalFare: Number(t.total_fare ?? t.totalFare ?? 0),
+              advancePayment: Number(t.advance_payment ?? t.advancePayment ?? 0),
+              paymentReceived: Boolean(t.payment_received ?? t.paymentReceived ?? false),
+              challanNo: t.challan_no ?? t.challanNo ?? '',
+              expenses: parseJsonArray(t.expenses_json ?? t.expenses),
+              payments: parseJsonArray(t.payments_json ?? t.payments)
+            }));
+          }
+
+          if (!ledgerRes.error && Array.isArray(ledgerRes.data) && ledgerRes.data.length > 0) {
+            next.ledger = ledgerRes.data.map((l) => ({
+              ...l,
+              time: l.time ?? '',
+              tripId: l.trip_id ?? l.tripId ?? '',
+              desc: l.description ?? l.desc ?? '',
+              paidBy: l.paid_by ?? l.paidBy ?? 'Company',
+              bankId: l.bank_account_id ?? l.bank_id ?? l.bankId ?? '',
+              amount: Number(l.amount ?? 0)
+            }));
+          }
+
+          if (!banksRes.error && Array.isArray(banksRes.data) && banksRes.data.length > 0) {
+            next.banks = banksRes.data.map((b) => {
+              const acct = String(b.account_number ?? b.account_no ?? b.accountNo ?? '');
+              return {
+                ...b,
+                name: b.bank_name ?? b.name ?? 'Bank Account',
+                accountNo: acct,
+                balance: Number(b.balance ?? 0),
+                last4: b.last4 ?? acct.slice(-4)
+              };
+            });
+          }
+
+          if (!fleetRes.error && Array.isArray(fleetRes.data) && fleetRes.data.length > 0) {
+            next.fleet = fleetRes.data.map((f) => ({
+              ...f,
+              plate: f.plate_no ?? f.plate ?? '',
+              driver: f.driver_name ?? f.driver ?? ''
+            }));
+          }
+
+          if (!driversRes.error && Array.isArray(driversRes.data) && driversRes.data.length > 0) {
+            next.drivers = driversRes.data.map((d) => ({
+              ...d,
+              plate: d.assigned_plate ?? d.plate ?? '',
+              baseSalary: Number(d.base_salary ?? d.baseSalary ?? 17500)
+            }));
+          }
+
+          if (!docsRes.error && Array.isArray(docsRes.data) && docsRes.data.length > 0) {
+            next.docs = docsRes.data;
+          }
+
+          if (!payoutsRes.error && Array.isArray(payoutsRes.data) && payoutsRes.data.length > 0) {
+            next.driverPayouts = payoutsRes.data.map((p) => ({
+              ...p,
+              driverId: p.driver_id ?? p.driverId ?? '',
+              driverName: p.driver_name ?? p.driverName ?? '',
+              tripId: p.trip_id ?? p.tripId ?? '',
+              grossAmount: Number(p.gross_amount ?? p.grossAmount ?? 0),
+              advanceRecovery: Number(p.advance_recovery ?? p.advanceRecovery ?? 0),
+              deductions: parseJsonArray(p.deductions),
+              netAmount: Number(p.net_amount ?? p.netAmount ?? 0),
+              paidBy: p.paid_by ?? p.paidBy ?? 'Company',
+              bankId: p.bank_account_id ?? p.bank_id ?? p.bankId ?? ''
+            }));
+          }
+
+          return next;
+        });
+      } catch (err) {
+        console.warn('Supabase sync skipped (using local cache):', err);
+      }
+    };
+
+    loadFromSupabase();
+    return () => { cancelled = true; };
+  }, []);
 
   const setSlice = (key) => (updater) => {
     setState((prev) => ({
