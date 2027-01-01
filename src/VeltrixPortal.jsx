@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
   LayoutDashboard, MapPin, Receipt, BookOpen, Truck, Navigation,
   Menu, X, Bell, LogOut, LogIn, Search, Plus, Download,
@@ -2193,9 +2194,9 @@ function TripsView({ trips, setTrips, setLedger, banks, setBanks, isAdmin, dark,
       </Modal>
 
       {/* Create / Edit Trip Bottom-Sheet Modal (matches Image 3) */}
-      {modalOpen && (
+      {modalOpen && createPortal(
         <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#060E24]/60 backdrop-blur-xs"
+          className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center bg-[#060E24]/60 backdrop-blur-xs"
           onClick={(e) => e.target === e.currentTarget && setModalOpen(false)}
         >
           <div className={`vt-modal-enter w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl border max-h-[92vh] flex flex-col overflow-hidden shadow-2xl ${
@@ -2426,7 +2427,8 @@ function TripsView({ trips, setTrips, setLedger, banks, setBanks, isAdmin, dark,
               </button>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
