@@ -1,0 +1,25 @@
+{
+     "name": "Veltrix Group",
+     "short_name": "Veltrix",
+     "description": "Executive Coal & FTL Logistics Control",
+     "start_url": "/",
+     "scope": "/",
+     "display": "standalone",
+     "orientation": "portrait",
+     "background_color": "#060E24",
+     "theme_color": "#060E24",
+     "icons": [
+       {
+         "src": "/veltrix-192.png",
+         "sizes": "192x192",
+         "type": "image/png",
+         "purpose": "any maskable"
+       },
+       {
+         "src": "/veltrix-512.png",
+         "sizes": "512x512",
+         "type": "image/png",
+         "purpose": "any maskable"
+       }
+     ]
+   }
