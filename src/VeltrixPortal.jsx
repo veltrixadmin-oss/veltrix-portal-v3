@@ -3394,7 +3394,54 @@ function DriverPaymentsView({ drivers, trips, banks, setBanks, driverPayouts, se
         </div>
       </div>
 
+      // ... existing code ...
+      {/* Payout History Table */}
       <div className={`rounded-xl border overflow-hidden ${cardCls}`}>
         <div className="overflow-x-auto">
           <table className="w-full text-left min-w-[780px] text-xs">
-            <thead className={`text-[10px] font-bold uppercase border-b ${dark ? 'bg-[#070D19] border-[#1E293B] text-slate-400' :
+            <thead className={`text-[10px] font-bold uppercase border-b ${dark ? 'bg-[#070D19] border-[#1E293B] text-slate-400' : 'bg-[#F8FAFC] border-[#E2E8F0] text-slate-500'}`}>
+              <tr><th className="p-2">Date &amp; Time</th><th className="p-2">Driver &amp; Truck</th><th className="p-2">Type</th><th className="p-2">Trip / Month</th><th className="p-2 text-right">Gross</th><th className="p-2 text-right">Rec. &amp; Ded.</th><th className="p-2 text-right">Net Paid</th><th className="p-2">Paid By</th><th className="p-2 text-center">Actions</th></tr>
+            </thead>
+            <tbody className="divide-y divide-slate-500/15">
+              {filtered.map((p) => {
+                const dedSum = (p.deductions || []).reduce((s, x) => s + (Number(x.amount) || 0), 0);
+                const totalCut = (Number(p.advanceRecovery) || 0) + dedSum;
+                return (
+                  <tr key={p.id} className={dark ? 'hover:bg-slate-900' : 'hover:bg-slate-50/70'}>
+                    <td className="p-2 font-mono-num text-slate-500 whitespace-nowrap">
+                      <div className="font-semibold">{formatDateShort(p.date)}</div>
+                      <div className="text-[10px] text-slate-400">{p.time || '—'}</div>
+                    </td>
+                    <td className="p-2"><div className="font-bold">{p.driverName}</div><div className="text-[10px] font-mono-num text-slate-400">{p.plate}</div></td>
+                    <td className="p-2">
+                      <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${
+                        p.type === 'Monthly Salary' ? 'bg-emerald-500/15 text-[#059669]' :
+                        p.type === 'Advance Paid' ? 'bg-amber-500/15 text-[#D97706]' :
+                        'bg-blue-500/15 text-blue-500'
+                      }`}>{p.type}</span>
+                    </td>
+                    <td className="p-2 font-mono-num text-[11px]">{p.tripId || getMonthLabel(p.month || getMonthKey(p.date))}</td>
+                    <td className="p-2 text-right font-mono-num">{inr(p.grossAmount)}</td>
+                    <td className="p-2 text-right font-mono-num text-[#E11D48]">{totalCut > 0 ? `-${inr(totalCut)}` : '—'}</td>
+                    <td className="p-2 text-right font-mono-num font-bold text-[#059669]">
+                      {inr(p.netAmount)}
+                      {p.status === 'Pending' && <span className="block text-[9px] uppercase text-[#D97706]">Pending</span>}
+                    </td>
+                    <td className="p-2 text-[11px] font-semibold">{p.paidBy}</td>
+                    <td className="p-2 text-center">
+                      <div className="inline-flex items-center gap-1">
+                        <button onClick={() => setSlipPayout(p)} title="Print Slip" className="p-1 text-slate-400 hover:text-[#0B193C]"><Printer className="w-3.5 h-3.5" /></button>
+                        <button onClick={() => openEditPayout(p)} title="Edit" className="p-1 text-slate-400 hover:text-[#0B193C]"><Pencil className="w-3.5 h-3.5" /></button>
+                        {isAdmin && <button onClick={() => handleDeletePayout(p)} title="Delete" className="p-1 text-slate-400 hover:text-[#E11D48]"><Trash2 className="w-3.5 h-3.5" /></button>}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
