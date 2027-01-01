@@ -242,6 +242,83 @@ const Modal = ({ open, onClose, title, subtitle, maxWidth = 'max-w-lg', dark, ch
   return typeof document !== 'undefined' ? createPortal(node, document.body) : node;
 };
 
+// ... existing code ...
+  return typeof document !== 'undefined' ? createPortal(node, document.body) : node;
+
+const PinModal = ({ open, title, message, expectedPin, dark, onClose, onConfirm }) => {
+  const [pin, setPin] = useState(['', '', '', '']);
+  const [error, setError] = useState('');
+  const refs = [useRef(), useRef(), useRef(), useRef()];
+
+  useEffect(() => {
+    if (open) {
+      setPin(['', '', '', '']);
+      setError('');
+      setTimeout(() => refs[0].current?.focus(), 60);
+    }
+  }, [open]);
+
+  if (!open) return null;
+
+  const handleChange = (idx, val) => {
+    const d = val.replace(/\D/g, '').slice(-1);
+    const next = [...pin];
+    next[idx] = d;
+    setPin(next);
+    setError('');
+    if (d && idx < 3) refs[idx + 1].current?.focus();
+  };
+
+  const handleKeyDown = (idx, e) => {
+    if (e.key === 'Backspace' && !pin[idx] && idx > 0) refs[idx - 1].current?.focus();
+    if (e.key === 'Enter') handleVerify();
+  };
+
+  const handleVerify = () => {
+    const code = pin.join('');
+    if (code.length < 4) return setError('Enter all 4 digits.');
+    if (code !== (expectedPin || DEFAULT_PIN)) {
+      setError(`Incorrect PIN (Use ${expectedPin || DEFAULT_PIN})`);
+      setPin(['', '', '', '']);
+      refs[0].current?.focus();
+      return;
+    }
+    onConfirm();
+  };
+
+  const node = (
+    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-[#060E24]/70 backdrop-blur-sm p-4">
+      <div className={`vt-modal-enter w-full max-w-xs rounded-2xl border border-t-4 border-t-[#E11D48] p-6 text-center shadow-2xl ${
+        dark ? 'bg-[#0F172A] border-[#1E293B] text-white' : 'bg-white border-[#E2E8F0] text-slate-900'
+      }`}>
+        <div className={`w-11 h-11 mx-auto rounded-xl flex items-center justify-center mb-3 ${
+          dark ? 'bg-rose-950/60 text-rose-400' : 'bg-rose-50 text-[#E11D48]'
+        }`}>
+          <Lock className="w-5 h-5" />
+        </div>
+        <h3 className="font-display text-sm font-bold">{title || 'Security Verification'}</h3>
+        <p className="text-xs text-slate-500 mt-1 mb-4">{message || `Enter 4-digit PIN (${expectedPin || DEFAULT_PIN}) to confirm.`}</p>
+        <div className="flex justify-center gap-2 mb-2">
+          {pin.map((d, idx) => (
+            <input
+              key={idx} ref={refs[idx]} type="password" inputMode="numeric" maxLength={1}
+              value={d} onChange={(e) => handleChange(idx, e.target.value)} onKeyDown={(e) => handleKeyDown(idx, e)}
+              className={`w-11 h-11 text-center text-lg font-bold rounded-xl border focus:outline-none font-mono-num ${
+                dark ? 'bg-slate-900 border-slate-700 text-white focus:border-emerald-500' : 'bg-[#F8FAFC] border-slate-300 text-[#0B193C] focus:border-[#0B193C]'
+              }`}
+            />
+          ))}
+        </div>
+        <div className="h-4 text-[11px] font-semibold text-[#E11D48] mb-3">{error}</div>
+        <div className="grid grid-cols-2 gap-2">
+          <button onClick={onClose} className={`py-2.5 rounded-xl text-xs font-semibold border ${dark ? 'bg-slate-800 border-slate-700 text-slate-200' : 'bg-white border-[#E2E8F0] text-[#0B193C]'}`}>Cancel</button>
+          <button onClick={handleVerify} className="py-2.5 rounded-xl text-xs font-semibold bg-[#E11D48] text-white hover:bg-rose-700">Verify</button>
+        </div>
+      </div>
+    </div>
+  );
+  return typeof document !== 'undefined' ? createPortal(node, document.body) : node;
+};
 
 const DatePickerField = ({ value, onChange, dark, inputCls }) => {
   const [open, setOpen] = useState(false);
