@@ -15,6 +15,7 @@ import {
   ResponsiveContainer, Bar, XAxis, YAxis, Tooltip,
   CartesianGrid, ComposedChart, Line, PieChart, Pie, Cell
 } from 'recharts';
+
 import { supabase } from './lib/supabaseClient';
 
 // ============================================================================
@@ -312,6 +313,7 @@ export default function App() {
     let cancelled = false;
     const loadFromSupabase = async () => {
       try {
+        if (!supabase) return;
         if (!import.meta.env.VITE_SUPABASE_URL || !import.meta.env.VITE_SUPABASE_ANON_KEY) return;
 
         const [
@@ -2009,9 +2011,6 @@ function TripsView({ trips, setTrips, setLedger, banks, setBanks, isAdmin, dark,
           <button onClick={() => { downloadCSV('veltrix-trips.csv', ['ID', 'Date', 'Plate', 'Client', 'From', 'To', 'Fare', 'Pending', 'Profit'], filtered.map((t) => [t.id, t.date, t.plate, t.client, t.origin, t.destination, t.totalFare, getTripPending(t), t.totalFare - getTripTotalExp(t)])); showToast('Trips CSV exported'); }} className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1 ${cardCls}`}>
             <Download className="w-3.5 h-3.5" /> CSV
           </button>
-          <button onClick={() => { setEditingTrip(null); setForm({ plate: 'CG13BC0148', status: 'ongoing', date: '2026-12-30', challanNo: '', client: 'BALCO', origin: 'JAMPALI', destination: 'BALCO', material: 'COAL', ratePerTon: 770, loadQty: 32, advancePayment: 0, days: 1, paymentReceived: false, expenses: [], payments: [] }); setModalOpen(true); }} className="px-3 py-1.5 rounded-lg bg-[#0B193C] text-white text-xs font-semibold flex items-center gap-1">
-            <Plus className="w-3.5 h-3.5" /> Create Trip
-          </button>
         </div>
       </div>
 
@@ -2023,25 +2022,76 @@ function TripsView({ trips, setTrips, setLedger, banks, setBanks, isAdmin, dark,
         <div className={`rounded-xl border p-3 ${cardCls}`}><div className="text-[10px] font-bold uppercase text-slate-400">Outstanding</div><div className="font-display font-mono-num text-lg font-extrabold text-[#D97706]">{inr(filtered.reduce((s, t) => s + getTripPending(t), 0))}</div></div>
       </div>
 
+      {/* Full-Width CREATE TRIP Button (matches Image 1) */}
+      <button
+        onClick={() => {
+          setEditingTrip(null);
+          setForm({
+            plate: '',
+            status: 'ongoing',
+            date: '2027-01-01',
+            challanNo: '',
+            client: '',
+            origin: 'Jampali',
+            destination: 'Balco',
+            material: 'COAL',
+            ratePerTon: 770,
+            loadQty: 30,
+            advancePayment: 0,
+            days: 1,
+            paymentReceived: false,
+            expenses: [],
+            payments: []
+          });
+          setModalOpen(true);
+        }}
+        className="w-full py-3 rounded-xl bg-[#0B193C] hover:bg-[#060E24] text-white text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 shadow-sm transition-colors"
+      >
+        <Plus className="w-4 h-4" /> CREATE TRIP
+      </button>
+
+      {/* Search & Filter Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className={`flex items-center border rounded-lg px-2.5 h-8 flex-1 min-w-[180px] ${inputCls}`}>
-          <Search className="w-3.5 h-3.5 text-slate-400 mr-2" />
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search trip ID, truck, client, challan..." className="w-full bg-transparent text-xs focus:outline-none" />
+        <div className={`flex items-center border rounded-lg px-2.5 h-9 flex-1 min-w-[180px] ${inputCls}`}>
+          <Search className="w-3.5 h-3.5 text-slate-400 mr-2 shrink-0" />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search by trip ID, truck, customer, material, challan..."
+            className="w-full bg-transparent text-xs focus:outline-none"
+          />
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className={`inline-flex p-0.5 rounded-lg border ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-slate-100 border-[#E2E8F0]'}`}>
             {['all', 'ongoing', 'completed', 'unpaid'].map((f) => (
-              <button key={f} onClick={() => setStatusFilter(f)} className={`px-2.5 py-1 rounded-md text-[10px] font-bold uppercase ${statusFilter === f ? 'bg-[#0B193C] text-white' : 'text-slate-500'}`}>{f}</button>
+              <button
+                key={f}
+                onClick={() => setStatusFilter(f)}
+                className={`px-2.5 py-1 rounded-md text-[10px] font-bold uppercase ${statusFilter === f ? 'bg-[#0B193C] text-white' : 'text-slate-500'}`}
+              >
+                {f}
+              </button>
             ))}
           </div>
-          <select value={monthFilter} onChange={(e) => setMonthFilter(e.target.value)} className={`h-8 px-2.5 rounded-lg border text-xs font-semibold ${inputCls}`}>
+          <select
+            value={monthFilter}
+            onChange={(e) => setMonthFilter(e.target.value)}
+            className={`h-8 px-2.5 rounded-lg border text-xs font-semibold ${inputCls}`}
+          >
             <option value="all">All Months</option>
-            {months.map((m) => <option key={m} value={m}>{getMonthLabel(m)}</option>)}
+            {months.map((m) => (
+              <option key={m} value={m}>{getMonthLabel(m)}</option>
+            ))}
           </select>
         </div>
       </div>
 
-      {viewMode === 'cards' ? (
+      {/* Empty State / Trip Cards / Table */}
+      {filtered.length === 0 ? (
+        <div className={`rounded-xl border p-8 text-center text-xs font-medium ${mutedText} ${cardCls}`}>
+          No trips found for this view. Click &quot;+ CREATE TRIP&quot; to add a trip.
+        </div>
+      ) : viewMode === 'cards' ? (
         <div className="space-y-2.5">
           {filtered.map((t) => {
             const exp = getTripTotalExp(t);
@@ -2142,67 +2192,242 @@ function TripsView({ trips, setTrips, setLedger, banks, setBanks, isAdmin, dark,
         )}
       </Modal>
 
-      {/* Create / Edit Trip Modal */}
-      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editingTrip ? `Edit Trip ${editingTrip.id}` : 'Create New Trip'} dark={dark}>
-        <form onSubmit={handleSave} className="space-y-3">
-          <div className="grid grid-cols-2 gap-2">
-            <div><label className="text-[10px] font-bold uppercase text-slate-500">Truck Plate</label><input required value={form.plate} onChange={(e) => setForm({ ...form, plate: e.target.value })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-mono-num font-semibold rounded-lg border ${inputCls}`} /></div>
-            <div><label className="text-[10px] font-bold uppercase text-slate-500">Status</label><select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border ${inputCls}`}><option value="ongoing">Ongoing</option><option value="completed">Completed</option></select></div>
-            <div><label className="text-[10px] font-bold uppercase text-slate-500">Client</label><input required value={form.client} onChange={(e) => setForm({ ...form, client: e.target.value })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border ${inputCls}`} /></div>
-            <div><label className="text-[10px] font-bold uppercase text-slate-500">Challan No</label><input value={form.challanNo} onChange={(e) => setForm({ ...form, challanNo: e.target.value })} placeholder="Required for Paid" className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-mono-num font-semibold rounded-lg border ${inputCls}`} /></div>
-            <div><label className="text-[10px] font-bold uppercase text-slate-500">Origin</label><input required value={form.origin} onChange={(e) => setForm({ ...form, origin: e.target.value })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border ${inputCls}`} /></div>
-            <div><label className="text-[10px] font-bold uppercase text-slate-500">Destination</label><input required value={form.destination} onChange={(e) => setForm({ ...form, destination: e.target.value })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border ${inputCls}`} /></div>
-            <div><label className="text-[10px] font-bold uppercase text-slate-500">Rate / Ton (₹)</label><input type="number" required disabled={Boolean(editingTrip) && !isAdmin} value={form.ratePerTon} onChange={(e) => setForm({ ...form, ratePerTon: e.target.value })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-mono-num font-semibold rounded-lg border ${inputCls}`} /></div>
-            <div><label className="text-[10px] font-bold uppercase text-slate-500">Load Qty (MT)</label><input type="number" required disabled={Boolean(editingTrip) && !isAdmin} value={form.loadQty} onChange={(e) => setForm({ ...form, loadQty: e.target.value })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-mono-num font-semibold rounded-lg border ${inputCls}`} /></div>
-            <div><label className="text-[10px] font-bold uppercase text-slate-500">Advance (₹)</label><input type="number" disabled={Boolean(editingTrip) && !isAdmin} value={form.advancePayment} onChange={(e) => setForm({ ...form, advancePayment: e.target.value })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-mono-num font-semibold rounded-lg border ${inputCls}`} /></div>
-            <div><label className="text-[10px] font-bold uppercase text-slate-500">Dispatch Date</label><input type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border ${inputCls}`} /></div>
-          </div>
+      {/* Create / Edit Trip Bottom-Sheet Modal (matches Image 3) */}
+      {modalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#060E24]/60 backdrop-blur-xs"
+          onClick={(e) => e.target === e.currentTarget && setModalOpen(false)}
+        >
+          <div className={`vt-modal-enter w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl border max-h-[92vh] flex flex-col overflow-hidden shadow-2xl ${
+            dark ? 'bg-[#0F172A] border-[#1E293B] text-slate-100' : 'bg-white border-[#E2E8F0] text-slate-900'
+          }`}>
+            <div className={`flex items-center justify-between px-5 py-4 border-b ${
+              dark ? 'border-[#1E293B]' : 'border-[#E2E8F0]'
+            }`}>
+              <h3 className={`font-display text-base font-extrabold tracking-tight ${dark ? 'text-white' : 'text-[#0B193C]'}`}>
+                {editingTrip ? `Edit Trip ${editingTrip.id}` : 'Create New Trip'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setModalOpen(false)}
+                className={`p-1.5 rounded-lg transition-colors ${dark ? 'text-slate-400 hover:bg-slate-800 hover:text-white' : 'text-[#0B193C] hover:bg-slate-100'}`}
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
 
-          {isAdmin && (
-            <label className={`flex items-center gap-2 p-2 rounded-lg border text-xs font-semibold cursor-pointer ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-emerald-50/60 border-emerald-200'}`}>
-              <input type="checkbox" checked={form.paymentReceived} onChange={(e) => setForm({ ...form, paymentReceived: e.target.checked })} className="accent-[#059669]" />
-              <span>Full Payment Received (Requires Challan No.)</span>
-            </label>
-          )}
-
-          <div className={`flex justify-between items-center p-2.5 rounded-lg border text-xs font-bold ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-[#F8FAFC] border-[#E2E8F0]'}`}>
-            <span>Calculated Total Fare</span>
-            <span className="text-[#059669] font-mono-num text-sm">{inr((Number(form.ratePerTon) || 0) * (Number(form.loadQty) || 0))}</span>
-          </div>
-
-          {editingTrip && (
-            <>
-              <div className="pt-2 border-t border-slate-500/15 space-y-1.5">
-                <div className="text-[10px] font-bold uppercase text-slate-500">Trip Expenses</div>
-                <div className="grid grid-cols-3 gap-1.5">
-                  <select value={expCat} onChange={(e) => setExpCat(e.target.value)} className={`px-2 py-1 text-xs rounded-lg border ${inputCls}`}>
-                    {['Diesel Expense', 'Toll', 'Food', 'Munshi Fee', 'Commission', 'Driver', 'Maintenance'].map((c) => <option key={c}>{c}</option>)}
+            <form onSubmit={handleSave} className="vt-scroll p-5 overflow-y-auto space-y-3.5">
+              {/* Row 1: Truck Plate No | Status */}
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">TRUCK PLATE NO</label>
+                  <input
+                    required
+                    value={form.plate}
+                    onChange={(e) => setForm({ ...form, plate: e.target.value })}
+                    placeholder="CG13BC0148"
+                    className={`w-full px-3 py-2.5 text-sm font-medium rounded-xl border focus:outline-none focus:border-[#0B193C] ${inputCls}`}
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">STATUS</label>
+                  <select
+                    value={form.status}
+                    onChange={(e) => setForm({ ...form, status: e.target.value })}
+                    className={`w-full px-3 py-2.5 text-sm font-semibold rounded-xl border focus:outline-none focus:border-[#0B193C] ${inputCls}`}
+                  >
+                    <option value="ongoing">In-Progress</option>
+                    <option value="completed">Completed</option>
                   </select>
-                  <input type="number" value={expAmt} onChange={(e) => setExpAmt(e.target.value)} placeholder="₹ Amt" className={`px-2 py-1 text-xs font-mono-num rounded-lg border ${inputCls}`} />
-                  <button type="button" onClick={() => { if (!expAmt) return; setForm({ ...form, expenses: [...(form.expenses || []), { id: 'TEXP-' + Date.now(), category: expCat, amount: Number(expAmt) }] }); setExpAmt(''); }} className="rounded-lg bg-[#059669] text-white text-xs font-semibold">+ Add</button>
                 </div>
-                {(form.expenses || []).map((ex, i) => (
-                  <div key={i} className={`flex justify-between text-xs px-2.5 py-1 rounded border ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-[#F8FAFC] border-[#E2E8F0]'}`}>
-                    <span>{ex.category}</span><span className="font-mono-num font-bold text-[#E11D48]">{inr(ex.amount)}</span>
-                  </div>
-                ))}
               </div>
-              {isAdmin && (
-                <div className="pt-2 border-t border-slate-500/15 space-y-1.5">
-                  <div className="text-[10px] font-bold uppercase text-slate-500">Part-Payments</div>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    <input type="number" value={payAmt} onChange={(e) => setPayAmt(e.target.value)} placeholder="₹ Amt" className={`px-2 py-1 text-xs font-mono-num rounded-lg border ${inputCls}`} />
-                    <input value={payNote} onChange={(e) => setPayNote(e.target.value)} placeholder="Note / NEFT" className={`px-2 py-1 text-xs rounded-lg border ${inputCls}`} />
-                    <button type="button" onClick={() => { if (!payAmt) return; setForm({ ...form, payments: [...(form.payments || []), { date: '2026-12-30', amount: Number(payAmt), note: payNote }] }); setPayAmt(''); setPayNote(''); }} className="rounded-lg bg-[#0B193C] text-white text-xs font-semibold">+ Log</button>
-                  </div>
-                </div>
-              )}
-            </>
-          )}
 
-          <button type="submit" className="w-full py-2 rounded-lg bg-[#0B193C] text-white text-xs font-bold uppercase">Save Trip &amp; Sync</button>
-        </form>
-      </Modal>
+              {/* Row 2: Dispatch Date | Challan No. */}
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">DISPATCH DATE</label>
+                  <input
+                    type="date"
+                    required
+                    value={form.date}
+                    onChange={(e) => setForm({ ...form, date: e.target.value })}
+                    className={`w-full px-3 py-2.5 text-sm font-medium rounded-xl border focus:outline-none focus:border-[#0B193C] ${inputCls}`}
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">CHALLAN NO.</label>
+                  <input
+                    value={form.challanNo}
+                    onChange={(e) => setForm({ ...form, challanNo: e.target.value })}
+                    placeholder="e.g., 2251"
+                    className={`w-full px-3 py-2.5 text-sm font-medium rounded-xl border focus:outline-none focus:border-[#0B193C] ${inputCls}`}
+                  />
+                </div>
+              </div>
+
+              {/* Row 3: Client / Party Name */}
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">CLIENT / PARTY NAME</label>
+                <input
+                  required
+                  value={form.client}
+                  onChange={(e) => setForm({ ...form, client: e.target.value })}
+                  placeholder="Select or type party name (e.g., PRTPL)"
+                  className={`w-full px-3 py-2.5 text-sm font-medium rounded-xl border focus:outline-none focus:border-[#0B193C] ${inputCls}`}
+                />
+              </div>
+
+              {/* Row 4: From | To */}
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">FROM</label>
+                  <input
+                    required
+                    value={form.origin}
+                    onChange={(e) => setForm({ ...form, origin: e.target.value })}
+                    placeholder="Jampali"
+                    className={`w-full px-3 py-2.5 text-sm font-medium rounded-xl border focus:outline-none focus:border-[#0B193C] ${inputCls}`}
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">TO</label>
+                  <input
+                    required
+                    value={form.destination}
+                    onChange={(e) => setForm({ ...form, destination: e.target.value })}
+                    placeholder="Balco"
+                    className={`w-full px-3 py-2.5 text-sm font-medium rounded-xl border focus:outline-none focus:border-[#0B193C] ${inputCls}`}
+                  />
+                </div>
+              </div>
+
+              {/* Row 5: Material */}
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">MATERIAL</label>
+                <input
+                  required
+                  value={form.material}
+                  onChange={(e) => setForm({ ...form, material: e.target.value })}
+                  placeholder="COAL"
+                  className={`w-full px-3 py-2.5 text-sm font-medium rounded-xl border focus:outline-none focus:border-[#0B193C] ${inputCls}`}
+                />
+              </div>
+
+              {/* Row 6: Fare Per Ton | Load Qty (Tons) */}
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">FARE PER TON (₹)</label>
+                  <input
+                    type="number"
+                    required
+                    disabled={Boolean(editingTrip) && !isAdmin}
+                    value={form.ratePerTon}
+                    onChange={(e) => setForm({ ...form, ratePerTon: e.target.value })}
+                    className={`w-full px-3 py-2.5 text-sm font-mono-num font-semibold rounded-xl border focus:outline-none focus:border-[#0B193C] ${inputCls}`}
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">LOAD QTY (TONS)</label>
+                  <input
+                    type="number"
+                    required
+                    disabled={Boolean(editingTrip) && !isAdmin}
+                    value={form.loadQty}
+                    onChange={(e) => setForm({ ...form, loadQty: e.target.value })}
+                    className={`w-full px-3 py-2.5 text-sm font-mono-num font-semibold rounded-xl border focus:outline-none focus:border-[#0B193C] ${inputCls}`}
+                  />
+                </div>
+              </div>
+
+              {/* Row 7: Advance | Duration (Days) */}
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">ADVANCE (₹)</label>
+                  <input
+                    type="number"
+                    disabled={Boolean(editingTrip) && !isAdmin}
+                    value={form.advancePayment}
+                    onChange={(e) => setForm({ ...form, advancePayment: e.target.value })}
+                    className={`w-full px-3 py-2.5 text-sm font-mono-num font-semibold rounded-xl border focus:outline-none focus:border-[#0B193C] ${inputCls}`}
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">DURATION (DAYS)</label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={form.days}
+                    onChange={(e) => setForm({ ...form, days: e.target.value })}
+                    className={`w-full px-3 py-2.5 text-sm font-mono-num font-semibold rounded-xl border focus:outline-none focus:border-[#0B193C] ${inputCls}`}
+                  />
+                </div>
+              </div>
+
+              {/* Full Payment Received Checkbox */}
+              {isAdmin && (
+                <label className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border text-xs font-bold cursor-pointer ${
+                  dark ? 'bg-emerald-950/40 border-emerald-800 text-emerald-300' : 'bg-[#ECFDF5] border-[#A7F3D0] text-[#059669]'
+                }`}>
+                  <input
+                    type="checkbox"
+                    checked={form.paymentReceived}
+                    onChange={(e) => setForm({ ...form, paymentReceived: e.target.checked })}
+                    className="w-4 h-4 accent-[#059669] rounded"
+                  />
+                  <span>Full Payment Received (Pending ₹0)</span>
+                </label>
+              )}
+
+              {/* Total Fare Summary */}
+              <div className={`flex justify-between items-center px-4 py-3 rounded-xl border text-xs font-bold ${
+                dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-[#F8FAFC] border-[#E2E8F0]'
+              }`}>
+                <span className={dark ? 'text-slate-200' : 'text-[#0B193C]'}>Total Fare (Per Ton × Load Qty)</span>
+                <span className="text-[#059669] font-mono-num text-base font-extrabold">
+                  {inr((Number(form.ratePerTon) || 0) * (Number(form.loadQty) || 0))}
+                </span>
+              </div>
+
+              {editingTrip && (
+                <>
+                  <div className="pt-2 border-t border-slate-500/15 space-y-1.5">
+                    <div className="text-[10px] font-bold uppercase text-slate-500">Trip Expenses</div>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      <select value={expCat} onChange={(e) => setExpCat(e.target.value)} className={`px-2 py-1 text-xs rounded-lg border ${inputCls}`}>
+                        {['Diesel Expense', 'Toll', 'Food', 'Munshi Fee', 'Commission', 'Driver', 'Maintenance'].map((c) => <option key={c}>{c}</option>)}
+                      </select>
+                      <input type="number" value={expAmt} onChange={(e) => setExpAmt(e.target.value)} placeholder="₹ Amt" className={`px-2 py-1 text-xs font-mono-num rounded-lg border ${inputCls}`} />
+                      <button type="button" onClick={() => { if (!expAmt) return; setForm({ ...form, expenses: [...(form.expenses || []), { id: 'TEXP-' + Date.now(), category: expCat, amount: Number(expAmt) }] }); setExpAmt(''); }} className="rounded-lg bg-[#059669] text-white text-xs font-semibold">+ Add</button>
+                    </div>
+                    {(form.expenses || []).map((ex, i) => (
+                      <div key={i} className={`flex justify-between text-xs px-2.5 py-1 rounded border ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-[#F8FAFC] border-[#E2E8F0]'}`}>
+                        <span>{ex.category}</span><span className="font-mono-num font-bold text-[#E11D48]">{inr(ex.amount)}</span>
+                      </div>
+                    ))}
+                  </div>
+                  {isAdmin && (
+                    <div className="pt-2 border-t border-slate-500/15 space-y-1.5">
+                      <div className="text-[10px] font-bold uppercase text-slate-500">Part-Payments</div>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        <input type="number" value={payAmt} onChange={(e) => setPayAmt(e.target.value)} placeholder="₹ Amt" className={`px-2 py-1 text-xs font-mono-num rounded-lg border ${inputCls}`} />
+                        <input value={payNote} onChange={(e) => setPayNote(e.target.value)} placeholder="Note / NEFT" className={`px-2 py-1 text-xs rounded-lg border ${inputCls}`} />
+                        <button type="button" onClick={() => { if (!payAmt) return; setForm({ ...form, payments: [...(form.payments || []), { date: '2027-01-01', amount: Number(payAmt), note: payNote }] }); setPayAmt(''); setPayNote(''); }} className="rounded-lg bg-[#0B193C] text-white text-xs font-semibold">+ Log</button>
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+
+              <button
+                type="submit"
+                className="w-full py-3.5 rounded-xl bg-[#0B193C] hover:bg-[#060E24] text-white text-xs font-bold uppercase tracking-wider shadow-md"
+              >
+                SAVE TRIP RECORD
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
