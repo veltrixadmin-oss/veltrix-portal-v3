@@ -2402,12 +2402,33 @@ function ExpensesView({ banks, setBanks, ledger, setLedger, trips, setTrips, isA
       {/* UPI QR Modal */}
       <Modal open={qrOpen} onClose={() => setQrOpen(false)} title="Veltrix Payment QR" dark={dark} maxWidth="max-w-xs">
         <div className="text-center space-y-3">
-          <div className={`p-5 rounded-xl border border-dashed flex flex-col items-center ${dark ? 'border-slate-700 bg-[#070D19]' : 'border-slate-300 bg-[#F8FAFC]'}`}>
-            <QrCode className={`w-32 h-32 ${headingText}`} />
-            <div className="font-display text-xs font-bold mt-2">M/S VELTRIX GROUP</div>
+          <div className="p-4 rounded-2xl border border-slate-200 bg-white flex flex-col items-center shadow-sm">
+            <img
+              src="/VelrtixQR.png"
+              alt="M/S Veltrix UPI QR Code"
+              className="w-56 h-56 object-contain rounded-lg"
+              onError={(e) => {
+                e.currentTarget.style.display = 'none';
+                const fb = e.currentTarget.nextElementSibling;
+                if (fb) fb.style.display = 'flex';
+              }}
+            />
+            <div className="hidden w-48 h-48 flex-col items-center justify-center text-slate-400">
+              <QrCode className="w-24 h-24 text-[#0B193C]" />
+              <span className="text-[10px] font-semibold mt-2">Upload VelrtixQR.png to /public</span>
+            </div>
+            <div className="font-display text-xs font-extrabold text-[#0B193C] mt-2">M/S VELTRIX</div>
             <div className="text-[11px] font-mono-num text-slate-500">veltrix@ybl</div>
           </div>
-          <button onClick={() => { navigator.clipboard?.writeText('veltrix@ybl'); setCopiedUpi(true); showToast('Copied UPI ID: veltrix@ybl'); setTimeout(() => setCopiedUpi(false), 1800); }} className="w-full py-2.5 rounded-xl bg-[#059669] text-white text-xs font-bold uppercase flex items-center justify-center gap-1.5">
+          <button
+            onClick={() => {
+              navigator.clipboard?.writeText('veltrix@ybl');
+              setCopiedUpi(true);
+              showToast('Copied UPI ID: veltrix@ybl');
+              setTimeout(() => setCopiedUpi(false), 1800);
+            }}
+            className="w-full py-2.5 rounded-xl bg-[#059669] text-white text-xs font-bold uppercase flex items-center justify-center gap-1.5"
+          >
             {copiedUpi ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />} {copiedUpi ? 'Copied veltrix@ybl' : 'Copy UPI ID'}
           </button>
         </div>
