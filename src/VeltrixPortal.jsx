@@ -10,7 +10,7 @@ import {
   BadgeCheck, Mail, Eye, EyeOff, PanelLeftClose, PanelLeftOpen,
   Sun, Moon, Command, Copy, Check, Table as TableIcon, LayoutGrid,
   ShieldCheck, Scale, User, Users, FileText, RotateCcw, Radio,
-  Fuel, Activity, Award, ChevronDown, ChevronUp
+  Fuel, Activity, Award, ChevronDown, ChevronUp, Tag
 } from 'lucide-react';
 import {
   ResponsiveContainer, Bar, XAxis, YAxis, Tooltip,
@@ -20,7 +20,7 @@ import {
 import { supabase } from './lib/supabaseClient';
 
 // ============================================================================
-// 1. CONSTANTS, FORMATTING & SEED DATA (veltrix_portal_state_v3)
+// 1. CONSTANTS, FORMATTING & INITIAL STATE (veltrix_portal_state_v3)
 // ============================================================================
 const UNIFIED_STORAGE_KEY = 'veltrix_portal_state_v3';
 const DEFAULT_PIN = '9973';
@@ -34,7 +34,7 @@ const formatDateShort = (d) => {
   return p.length === 3 ? `${p[2].slice(0, 2)}/${p[1]}/${p[0].slice(-2)}` : d;
 };
 
-const getMonthKey = (d) => (d && d.length >= 7 ? d.slice(0, 7) : '2026-12');
+const getMonthKey = (d) => (d && d.length >= 7 ? d.slice(0, 7) : new Date().toISOString().slice(0, 7));
 
 const getMonthLabel = (mk) => {
   const [y, m] = String(mk).split('-').map(Number);
@@ -174,49 +174,67 @@ const PORTAL_STYLES = `
     to { opacity: 1; transform: translateY(0); }
   }
   @keyframes vtModalIn {
-    from { opacity: 0; transform: scale(0.98) translateY(6px); }
+    from { opacity: 0; transform: scale(0.98) translateY(10px); }
     to { opacity: 1; transform: scale(1) translateY(0); }
   }
   .vt-view-enter { animation: vtViewIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) both; }
-  .vt-modal-enter { animation: vtModalIn 0.16s cubic-bezier(0.16, 1, 0.3, 1) both; }
+  .vt-modal-enter { animation: vtModalIn 0.18s cubic-bezier(0.16, 1, 0.3, 1) both; }
   .vt-scroll::-webkit-scrollbar { width: 5px; height: 5px; }
   .vt-scroll::-webkit-scrollbar-track { background: transparent; }
   .vt-scroll::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.3); border-radius: 999px; }
+  select.vt-select {
+    appearance: none;
+    -webkit-appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748B' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.7rem center;
+    background-size: 15px;
+    padding-right: 2.2rem !important;
+    cursor: pointer;
+  }
+  input[type="date"].vt-date::-webkit-calendar-picker-indicator {
+    cursor: pointer;
+    opacity: 0.75;
+    padding: 2px;
+    border-radius: 6px;
+  }
 `;
 
 // ============================================================================
-// 2. REUSABLE MODALS & PIN VERIFICATION
+// 2. REUSABLE STYLISH PORTAL MODAL & PIN VERIFICATION
 // ============================================================================
 const Modal = ({ open, onClose, title, subtitle, maxWidth = 'max-w-lg', dark, children }) => {
   if (!open) return null;
-  return (
+  const node = (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#060E24]/65 backdrop-blur-xs p-3 sm:p-4"
+      className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center bg-[#060E24]/65 backdrop-blur-sm p-0 sm:p-4"
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div className={`vt-modal-enter w-full ${maxWidth} rounded-xl border max-h-[90vh] flex flex-col overflow-hidden ${
-        dark ? 'bg-[#0F172A] border-[#1E293B] text-slate-100 shadow-2xl' : 'bg-white border-[#E2E8F0] text-slate-900 shadow-xl'
+      <div className={`vt-modal-enter w-full ${maxWidth} rounded-t-3xl sm:rounded-2xl border max-h-[92vh] flex flex-col overflow-hidden ${
+        dark ? 'bg-[#0F172A] border-[#1E293B] text-slate-100 shadow-2xl' : 'bg-white border-[#E2E8F0] text-slate-900 shadow-2xl'
       }`}>
-        <div className={`flex items-start justify-between gap-3 px-4 py-3 border-b ${
-          dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-[#F8FAFC] border-[#E2E8F0]'
+        <div className={`flex items-start justify-between gap-3 px-5 py-4 border-b ${
+          dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-white border-slate-100'
         }`}>
           <div>
-            <h3 className={`font-display text-sm font-bold tracking-tight ${dark ? 'text-white' : 'text-[#0B193C]'}`}>{title}</h3>
+            <h3 className={`font-display text-base font-extrabold tracking-tight ${dark ? 'text-white' : 'text-[#0B193C]'}`}>{title}</h3>
             {subtitle && <p className="text-[11px] font-medium text-slate-500 mt-0.5">{subtitle}</p>}
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className={`p-1 rounded-lg transition-colors ${
-              dark ? 'text-slate-400 hover:text-white hover:bg-slate-800' : 'text-slate-400 hover:text-[#0B193C] hover:bg-slate-200/70'
+            className={`p-1.5 rounded-xl transition-colors ${
+              dark ? 'text-slate-400 hover:text-white hover:bg-slate-800' : 'text-slate-500 hover:text-[#0B193C] hover:bg-slate-100'
             }`}
           >
-            <X className="w-4 h-4" />
+            <X className="w-5 h-5" />
           </button>
         </div>
-        <div className="vt-scroll p-4 overflow-y-auto">{children}</div>
+        <div className="vt-scroll p-5 overflow-y-auto">{children}</div>
       </div>
     </div>
   );
+  return typeof document !== 'undefined' ? createPortal(node, document.body) : node;
 };
 
 const PinModal = ({ open, title, message, expectedPin, dark, onClose, onConfirm }) => {
@@ -260,12 +278,12 @@ const PinModal = ({ open, title, message, expectedPin, dark, onClose, onConfirm 
     onConfirm();
   };
 
-  return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-[#060E24]/70 backdrop-blur-xs p-4">
-      <div className={`vt-modal-enter w-full max-w-xs rounded-xl border border-t-4 border-t-[#E11D48] p-6 text-center shadow-2xl ${
+  const node = (
+    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-[#060E24]/70 backdrop-blur-sm p-4">
+      <div className={`vt-modal-enter w-full max-w-xs rounded-2xl border border-t-4 border-t-[#E11D48] p-6 text-center shadow-2xl ${
         dark ? 'bg-[#0F172A] border-[#1E293B] text-white' : 'bg-white border-[#E2E8F0] text-slate-900'
       }`}>
-        <div className={`w-11 h-11 mx-auto rounded-lg flex items-center justify-center mb-3 ${
+        <div className={`w-11 h-11 mx-auto rounded-xl flex items-center justify-center mb-3 ${
           dark ? 'bg-rose-950/60 text-rose-400' : 'bg-rose-50 text-[#E11D48]'
         }`}>
           <Lock className="w-5 h-5" />
@@ -277,7 +295,7 @@ const PinModal = ({ open, title, message, expectedPin, dark, onClose, onConfirm 
             <input
               key={idx} ref={refs[idx]} type="password" inputMode="numeric" maxLength={1}
               value={d} onChange={(e) => handleChange(idx, e.target.value)} onKeyDown={(e) => handleKeyDown(idx, e)}
-              className={`w-11 h-11 text-center text-lg font-bold rounded-lg border focus:outline-none font-mono-num ${
+              className={`w-11 h-11 text-center text-lg font-bold rounded-xl border focus:outline-none font-mono-num ${
                 dark ? 'bg-slate-900 border-slate-700 text-white focus:border-emerald-500' : 'bg-[#F8FAFC] border-slate-300 text-[#0B193C] focus:border-[#0B193C]'
               }`}
             />
@@ -285,12 +303,13 @@ const PinModal = ({ open, title, message, expectedPin, dark, onClose, onConfirm 
         </div>
         <div className="h-4 text-[11px] font-semibold text-[#E11D48] mb-3">{error}</div>
         <div className="grid grid-cols-2 gap-2">
-          <button onClick={onClose} className={`py-2 rounded-lg text-xs font-semibold border ${dark ? 'bg-slate-800 border-slate-700 text-slate-200' : 'bg-white border-[#E2E8F0] text-[#0B193C]'}`}>Cancel</button>
-          <button onClick={handleVerify} className="py-2 rounded-lg text-xs font-semibold bg-[#E11D48] text-white hover:bg-rose-700">Verify</button>
+          <button onClick={onClose} className={`py-2.5 rounded-xl text-xs font-semibold border ${dark ? 'bg-slate-800 border-slate-700 text-slate-200' : 'bg-white border-[#E2E8F0] text-[#0B193C]'}`}>Cancel</button>
+          <button onClick={handleVerify} className="py-2.5 rounded-xl text-xs font-semibold bg-[#E11D48] text-white hover:bg-rose-700">Verify</button>
         </div>
       </div>
     </div>
   );
+  return typeof document !== 'undefined' ? createPortal(node, document.body) : node;
 };
 
 // ============================================================================
@@ -309,7 +328,7 @@ export default function App() {
     try { localStorage.setItem(UNIFIED_STORAGE_KEY, JSON.stringify(state)); } catch {}
   }, [state]);
 
-  // Safe, non-destructive Supabase loader (Step 7): matches your CSV schema
+  // Safe, non-destructive Supabase loader
   useEffect(() => {
     let cancelled = false;
     const loadFromSupabase = async () => {
@@ -965,7 +984,7 @@ export default function App() {
         </main>
       </div>
 
-      {/* Mobile Bottom Navigation (4 Core Tabs Only — Live GPS moved to Side Drawer) */}
+      {/* Mobile Bottom Navigation */}
       <nav className={`lg:hidden fixed bottom-0 left-0 right-0 z-30 border-t px-1 py-1.5 flex items-center justify-around ${
         dark ? 'bg-[#0B1224] border-[#1E293B]' : 'bg-white border-[#E2E8F0]'
       }`}>
@@ -1038,7 +1057,7 @@ export default function App() {
 
       {/* Toast */}
       {toast && (
-        <div className="fixed bottom-20 lg:bottom-6 right-4 z-[90] flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#060E24] text-white text-xs font-semibold shadow-xl border border-white/10">
+        <div className="fixed bottom-20 lg:bottom-6 right-4 z-[120] flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#060E24] text-white text-xs font-semibold shadow-xl border border-white/10">
           {toast.type === 'danger' ? <AlertCircle className="w-4 h-4 text-rose-400" /> : <CheckCircle2 className="w-4 h-4 text-[#10B981]" />}
           <span>{toast.msg}</span>
         </div>
@@ -1048,471 +1067,12 @@ export default function App() {
 }
 
 // ============================================================================
-// 10. DRIVER PAYMENTS SYSTEM (ADVANCES, TRIP BHATTA, MONTHLY SALARY + SYNC)
-// ============================================================================
-function DriverPaymentsView({ drivers, trips, banks, setBanks, driverPayouts, setDriverPayouts, setLedger, isAdmin, dark, cardCls, headingText, mutedText, inputCls, askPin, showToast }) {
-  const [driverFilter, setDriverFilter] = useState('all');
-  const [typeFilter, setTypeFilter] = useState('all');
-  const [monthFilter, setMonthFilter] = useState('all');
-  const [search, setSearch] = useState('');
-  const [modalOpen, setModalOpen] = useState(false);
-  const [editingPayout, setEditingPayout] = useState(null);
-  const [slipPayout, setSlipPayout] = useState(null);
-  const [dedNote, setDedNote] = useState('');
-  const [dedAmt, setDedAmt] = useState('');
-
-  const months = useMemo(() => {
-    const set = new Set(driverPayouts.map((p) => p.month || getMonthKey(p.date)));
-    set.add('2026-12');
-    return Array.from(set).sort().reverse();
-  }, [driverPayouts]);
-
-  const getDriverAdvanceBalance = (driverId) => {
-    const list = driverPayouts.filter((p) => p.driverId === driverId && p.status === 'Paid');
-    const advances = list.filter((p) => p.type === 'Advance Paid').reduce((s, p) => s + (Number(p.netAmount) || 0), 0);
-    const recovered = list.reduce((s, p) => s + (Number(p.advanceRecovery) || 0), 0);
-    return Math.max(0, advances - recovered);
-  };
-
-  const [form, setForm] = useState({
-    driverId: drivers[0]?.id || '',
-    type: 'Monthly Salary',
-    date: '2026-12-30',
-    time: formatTimeNow(),
-    month: '2026-12',
-    tripId: '',
-    grossAmount: drivers[0]?.baseSalary || 18000,
-    advanceRecovery: 0,
-    deductions: [],
-    paidBy: 'Company',
-    bankId: banks[0]?.id || '',
-    status: 'Paid',
-    note: ''
-  });
-
-  const selectedDriverObj = useMemo(() => drivers.find((d) => d.id === form.driverId) || drivers[0], [drivers, form.driverId]);
-  const driverTrips = useMemo(() => trips.filter((t) => t.plate === selectedDriverObj?.plate), [trips, selectedDriverObj]);
-  const totalDeductions = (form.deductions || []).reduce((s, d) => s + (Number(d.amount) || 0), 0);
-  const netPayable = Math.max(0, (Number(form.grossAmount) || 0) - (Number(form.advanceRecovery) || 0) - totalDeductions);
-
-  const openNewPayout = (driver = null, presetType = 'Monthly Salary') => {
-    const d = driver || drivers[0];
-    setEditingPayout(null);
-    setDedNote('');
-    setDedAmt('');
-    setForm({
-      driverId: d?.id || '',
-      type: presetType,
-      date: '2026-12-30',
-      time: formatTimeNow(),
-      month: monthFilter === 'all' ? '2026-12' : monthFilter,
-      tripId: '',
-      grossAmount: presetType === 'Monthly Salary' ? (d?.baseSalary || 18000) : '',
-      advanceRecovery: 0,
-      deductions: [],
-      paidBy: 'Company',
-      bankId: banks[0]?.id || '',
-      status: 'Paid',
-      note: ''
-    });
-    setModalOpen(true);
-  };
-
-  const openEditPayout = (p) => {
-    setEditingPayout(p);
-    setDedNote('');
-    setDedAmt('');
-    setForm({ ...p, deductions: (p.deductions || []).map((x) => ({ ...x })) });
-    setModalOpen(true);
-  };
-
-  const handleDriverChange = (newDriverId) => {
-    const d = drivers.find((x) => x.id === newDriverId);
-    setForm((prev) => ({
-      ...prev,
-      driverId: newDriverId,
-      tripId: '',
-      grossAmount: prev.type === 'Monthly Salary' ? (d?.baseSalary || 18000) : prev.grossAmount
-    }));
-  };
-
-  const handleTypeChange = (newType) => {
-    const d = drivers.find((x) => x.id === form.driverId);
-    setForm((prev) => ({
-      ...prev,
-      type: newType,
-      grossAmount: newType === 'Monthly Salary' ? (d?.baseSalary || 18000) : prev.grossAmount
-    }));
-  };
-
-  const handleSavePayout = (e) => {
-    e.preventDefault();
-    const d = drivers.find((x) => x.id === form.driverId);
-    if (!d) return;
-
-    const record = {
-      ...form,
-      id: editingPayout ? editingPayout.id : 'DP-' + Date.now(),
-      driverName: d.name,
-      plate: d.plate,
-      grossAmount: Number(form.grossAmount) || 0,
-      advanceRecovery: Number(form.advanceRecovery) || 0,
-      netAmount: netPayable,
-      bankId: form.paidBy === 'Company' ? (form.bankId || banks[0]?.id || '') : ''
-    };
-
-    // Reverse old bank impact if editing an already-paid Company payout
-    if (editingPayout && editingPayout.status === 'Paid' && editingPayout.paidBy === 'Company' && editingPayout.bankId) {
-      setBanks((prev) => prev.map((b) => (b.id === editingPayout.bankId ? { ...b, balance: b.balance + (Number(editingPayout.netAmount) || 0) } : b)));
-    }
-
-    if (editingPayout) {
-      setDriverPayouts((prev) => prev.map((x) => (x.id === editingPayout.id ? record : x)));
-    } else {
-      setDriverPayouts((prev) => [record, ...prev]);
-    }
-
-    // Two-way sync to Ledger & Bank
-    if (record.status === 'Paid') {
-      const ledgerEntry = {
-        id: record.id,
-        date: record.date,
-        time: record.time || formatTimeNow(),
-        tripId: record.tripId || '',
-        vehicle: record.plate,
-        type: 'expense',
-        category: 'DRIVER',
-        desc: `${record.type} — ${record.driverName}${record.note ? ` (${record.note})` : ''}`,
-        amount: record.netAmount,
-        paidBy: record.paidBy,
-        bankId: record.bankId,
-        source: 'DriverPay'
-      };
-      setLedger((prev) => {
-        const exists = prev.some((l) => l.id === record.id);
-        return exists ? prev.map((l) => (l.id === record.id ? ledgerEntry : l)) : [ledgerEntry, ...prev];
-      });
-      if (record.paidBy === 'Company' && record.bankId) {
-        setBanks((prev) => prev.map((b) => (b.id === record.bankId ? { ...b, balance: b.balance - record.netAmount } : b)));
-      }
-    } else {
-      setLedger((prev) => prev.filter((l) => l.id !== record.id));
-    }
-
-    setModalOpen(false);
-    showToast(editingPayout ? 'Driver payout updated & synced' : 'Driver payout saved & synced');
-  };
-
-  const handleDeletePayout = (p) => {
-    askPin('Delete Driver Payout?', `Delete ${p.type} (${inr(p.netAmount)}) for ${p.driverName}?`, () => {
-      if (p.status === 'Paid' && p.paidBy === 'Company' && p.bankId) {
-        setBanks((prev) => prev.map((b) => (b.id === p.bankId ? { ...b, balance: b.balance + (Number(p.netAmount) || 0) } : b)));
-      }
-      setDriverPayouts((prev) => prev.filter((x) => x.id !== p.id));
-      setLedger((prev) => prev.filter((l) => l.id !== p.id));
-      showToast('Driver payout deleted & reversed', 'danger');
-    });
-  };
-
-  const filtered = useMemo(() => driverPayouts.filter((p) => {
-    if (monthFilter !== 'all' && (p.month || getMonthKey(p.date)) !== monthFilter) return false;
-    if (driverFilter !== 'all' && p.driverId !== driverFilter) return false;
-    if (typeFilter !== 'all' && p.type !== typeFilter) return false;
-    const q = search.trim().toLowerCase();
-    return !q || `${p.driverName} ${p.plate} ${p.type} ${p.tripId} ${p.note} ${p.paidBy}`.toLowerCase().includes(q);
-  }), [driverPayouts, monthFilter, driverFilter, typeFilter, search]);
-
-  const kpis = useMemo(() => {
-    const paidList = filtered.filter((p) => p.status === 'Paid');
-    const totalPaid = paidList.reduce((s, p) => s + (Number(p.netAmount) || 0), 0);
-    const totalAdvancesOut = drivers.reduce((s, d) => s + getDriverAdvanceBalance(d.id), 0);
-    const salaries = paidList.filter((p) => p.type === 'Monthly Salary').reduce((s, p) => s + (Number(p.netAmount) || 0), 0);
-    const tripPay = paidList.filter((p) => p.type === 'Trip Payment').reduce((s, p) => s + (Number(p.netAmount) || 0), 0);
-    return { totalPaid, totalAdvancesOut, salaries, tripPay };
-  }, [filtered, drivers, driverPayouts]);
-
-  return (
-    <div className="space-y-3.5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h1 className={`font-display text-lg font-extrabold tracking-tight ${headingText}`}>Driver Payments</h1>
-          <p className={`text-[11px] ${mutedText}`}>Monthly salaries, trip bhatta, advances &amp; itemized deductions — synced with Ledger</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            onClick={() => {
-              downloadCSV('veltrix-driver-payouts.csv', ['Date', 'Time', 'Driver', 'Plate', 'Type', 'Month', 'TripID', 'Gross', 'AdvanceRecovery', 'NetPaid', 'PaidBy', 'Status'], filtered.map((p) => [p.date, p.time || '', p.driverName, p.plate, p.type, p.month, p.tripId, p.grossAmount, p.advanceRecovery, p.netAmount, p.paidBy, p.status]));
-              showToast('Driver Payouts CSV exported');
-            }}
-            className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1 ${cardCls}`}
-          >
-            <Download className="w-3.5 h-3.5" /> CSV
-          </button>
-          <button onClick={() => openNewPayout(null, 'Monthly Salary')} className="px-3 py-1.5 rounded-lg bg-[#0B193C] text-white text-xs font-semibold flex items-center gap-1">
-            <Plus className="w-3.5 h-3.5" /> New Driver Payout
-          </button>
-        </div>
-      </div>
-
-      {/* 4 KPI Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
-        <div className={`rounded-xl border p-3 ${cardCls}`}><div className="text-[10px] font-bold uppercase text-slate-400">Total Paid</div><div className={`font-display font-mono-num text-lg font-extrabold text-[#059669] mt-0.5`}>{inr(kpis.totalPaid)}</div></div>
-        <div className={`rounded-xl border border-l-[3px] border-l-[#D97706] p-3 ${cardCls}`}><div className="text-[10px] font-bold uppercase text-[#D97706]">Advances Outstanding</div><div className="font-display font-mono-num text-lg font-extrabold text-[#D97706] mt-0.5">{inr(kpis.totalAdvancesOut)}</div></div>
-        <div className={`rounded-xl border p-3 ${cardCls}`}><div className="text-[10px] font-bold uppercase text-slate-400">Monthly Salaries</div><div className={`font-display font-mono-num text-lg font-extrabold mt-0.5 ${headingText}`}>{inr(kpis.salaries)}</div></div>
-        <div className={`rounded-xl border p-3 ${cardCls}`}><div className="text-[10px] font-bold uppercase text-slate-400">Trip Payments / Bhatta</div><div className="font-display font-mono-num text-lg font-extrabold text-blue-500 mt-0.5">{inr(kpis.tripPay)}</div></div>
-      </div>
-
-      {/* Driver Roster & Advance Balance Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-        {drivers.map((d) => {
-          const advBal = getDriverAdvanceBalance(d.id);
-          const tripCount = trips.filter((t) => t.plate === d.plate && (monthFilter === 'all' || getMonthKey(t.date) === monthFilter)).length;
-          return (
-            <div key={d.id} className={`rounded-xl border border-t-[3px] border-t-[#0B193C] p-3 space-y-2 ${cardCls}`}>
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <div className="text-xs font-bold">{d.name}</div>
-                  <div className="text-[10px] font-mono-num text-slate-400">{d.plate} &bull; {tripCount} trips</div>
-                </div>
-                <span className="text-[10px] font-mono-num font-bold text-slate-500">{inr(d.baseSalary || 17500)}/mo</span>
-              </div>
-              <div className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg border text-[11px] ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-[#F8FAFC] border-[#E2E8F0]'}`}>
-                <span className="text-slate-400 font-semibold">Adv. Balance</span>
-                <span className={`font-mono-num font-bold ${advBal > 0 ? 'text-[#D97706]' : 'text-[#059669]'}`}>{inr(advBal)}</span>
-              </div>
-              <button onClick={() => openNewPayout(d, 'Advance Paid')} className="w-full py-1.5 rounded-lg border border-[#059669]/40 text-[#059669] hover:bg-emerald-500/10 text-[10px] font-bold uppercase">
-                + Pay / Advance
-              </button>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Filter Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className={`flex items-center border rounded-lg px-2.5 h-8 flex-1 min-w-[160px] ${inputCls}`}>
-          <Search className="w-3.5 h-3.5 text-slate-400 mr-2" />
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search driver, plate, trip, note..." className="w-full bg-transparent text-xs focus:outline-none" />
-        </div>
-        <div className="flex flex-wrap items-center gap-1.5">
-          <select value={driverFilter} onChange={(e) => setDriverFilter(e.target.value)} className={`h-8 px-2 rounded-lg border text-xs font-semibold ${inputCls}`}>
-            <option value="all">All Drivers</option>
-            {drivers.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-          </select>
-          <select value={monthFilter} onChange={(e) => setMonthFilter(e.target.value)} className={`h-8 px-2 rounded-lg border text-xs font-semibold ${inputCls}`}>
-            <option value="all">All Months</option>
-            {months.map((m) => <option key={m} value={m}>{getMonthLabel(m)}</option>)}
-          </select>
-          <div className={`inline-flex p-0.5 rounded-lg border ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-slate-100 border-[#E2E8F0]'}`}>
-            {['all', 'Monthly Salary', 'Trip Payment', 'Advance Paid'].map((t) => (
-              <button key={t} onClick={() => setTypeFilter(t)} className={`px-2 py-1 rounded-md text-[10px] font-bold uppercase ${typeFilter === t ? 'bg-[#0B193C] text-white' : 'text-slate-500'}`}>
-                {t === 'all' ? 'All' : t.split(' ')[0]}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* Payout History Table */}
-      <div className={`rounded-xl border overflow-hidden ${cardCls}`}>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left min-w-[780px] text-xs">
-            <thead className={`text-[10px] font-bold uppercase border-b ${dark ? 'bg-[#070D19] border-[#1E293B] text-slate-400' : 'bg-[#F8FAFC] border-[#E2E8F0] text-slate-500'}`}>
-              <tr><th className="p-2">Date &amp; Time</th><th className="p-2">Driver &amp; Truck</th><th className="p-2">Type</th><th className="p-2">Trip / Month</th><th className="p-2 text-right">Gross</th><th className="p-2 text-right">Rec. &amp; Ded.</th><th className="p-2 text-right">Net Paid</th><th className="p-2">Paid By</th><th className="p-2 text-center">Actions</th></tr>
-            </thead>
-            <tbody className="divide-y divide-slate-500/15">
-              {filtered.map((p) => {
-                const dedSum = (p.deductions || []).reduce((s, x) => s + (Number(x.amount) || 0), 0);
-                const totalCut = (Number(p.advanceRecovery) || 0) + dedSum;
-                return (
-                  <tr key={p.id} className={dark ? 'hover:bg-slate-900' : 'hover:bg-slate-50/70'}>
-                    <td className="p-2 font-mono-num text-slate-500 whitespace-nowrap">
-                      <div className="font-semibold">{formatDateShort(p.date)}</div>
-                      <div className="text-[10px] text-slate-400">{p.time || '—'}</div>
-                    </td>
-                    <td className="p-2"><div className="font-bold">{p.driverName}</div><div className="text-[10px] font-mono-num text-slate-400">{p.plate}</div></td>
-                    <td className="p-2">
-                      <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${
-                        p.type === 'Monthly Salary' ? 'bg-emerald-500/15 text-[#059669]' :
-                        p.type === 'Advance Paid' ? 'bg-amber-500/15 text-[#D97706]' :
-                        'bg-blue-500/15 text-blue-500'
-                      }`}>{p.type}</span>
-                    </td>
-                    <td className="p-2 font-mono-num text-[11px]">{p.tripId || getMonthLabel(p.month || getMonthKey(p.date))}</td>
-                    <td className="p-2 text-right font-mono-num">{inr(p.grossAmount)}</td>
-                    <td className="p-2 text-right font-mono-num text-[#E11D48]">{totalCut > 0 ? `-${inr(totalCut)}` : '—'}</td>
-                    <td className="p-2 text-right font-mono-num font-bold text-[#059669]">
-                      {inr(p.netAmount)}
-                      {p.status === 'Pending' && <span className="block text-[9px] uppercase text-[#D97706]">Pending</span>}
-                    </td>
-                    <td className="p-2 text-[11px] font-semibold">{p.paidBy}</td>
-                    <td className="p-2 text-center">
-                      <div className="inline-flex items-center gap-1">
-                        <button onClick={() => setSlipPayout(p)} title="Print Slip" className="p-1 text-slate-400 hover:text-[#0B193C]"><Printer className="w-3.5 h-3.5" /></button>
-                        <button onClick={() => openEditPayout(p)} title="Edit" className="p-1 text-slate-400 hover:text-[#0B193C]"><Pencil className="w-3.5 h-3.5" /></button>
-                        {isAdmin && <button onClick={() => handleDeletePayout(p)} title="Delete" className="p-1 text-slate-400 hover:text-[#E11D48]"><Trash2 className="w-3.5 h-3.5" /></button>}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* Create / Edit Driver Payout Modal */}
-      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editingPayout ? 'Edit Driver Payout' : 'New Driver Payout'} subtitle={selectedDriverObj ? `${selectedDriverObj.plate} • Base ${inr(selectedDriverObj.baseSalary)}/mo • Adv. Out: ${inr(getDriverAdvanceBalance(selectedDriverObj.id))}` : ''} dark={dark}>
-        <form onSubmit={handleSavePayout} className="space-y-2.5">
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label className="text-[10px] font-bold uppercase text-slate-500">Driver</label>
-              <select value={form.driverId} onChange={(e) => handleDriverChange(e.target.value)} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border ${inputCls}`}>
-                {drivers.map((d) => <option key={d.id} value={d.id}>{d.name} ({d.plate})</option>)}
-              </select>
-            </div>
-            <div>
-              <label className="text-[10px] font-bold uppercase text-slate-500">Payment Type</label>
-              <select value={form.type} onChange={(e) => handleTypeChange(e.target.value)} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border ${inputCls}`}>
-                <option value="Monthly Salary">Monthly Salary</option>
-                <option value="Trip Payment">Trip Payment</option>
-                <option value="Advance Paid">Advance Paid</option>
-                <option value="Bonus / Incentive">Bonus / Incentive</option>
-              </select>
-            </div>
-            <div><label className="text-[10px] font-bold uppercase text-slate-500">Date</label><input type="date" required value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value, month: getMonthKey(e.target.value) })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`} /></div>
-            <div><label className="text-[10px] font-bold uppercase text-slate-500">Time</label><input type="time" required value={form.time} onChange={(e) => setForm({ ...form, time: e.target.value })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`} /></div>
-            <div>
-              <label className="text-[10px] font-bold uppercase text-slate-500">Linked Trip (Optional)</label>
-              <select value={form.tripId} onChange={(e) => setForm({ ...form, tripId: e.target.value })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`}>
-                <option value="">No Linked Trip</option>
-                {driverTrips.map((t) => <option key={t.id} value={t.id}>{t.id} ({t.origin}→{t.destination})</option>)}
-              </select>
-            </div>
-            <div>
-              <label className="text-[10px] font-bold uppercase text-slate-500">Status</label>
-              <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border ${inputCls}`}>
-                <option value="Paid">Paid (Sync to Ledger)</option>
-                <option value="Pending">Pending</option>
-              </select>
-            </div>
-            <div>
-              <label className="text-[10px] font-bold uppercase text-slate-500">Base / Gross Amount (₹)</label>
-              <input type="number" required min="1" value={form.grossAmount} onChange={(e) => setForm({ ...form, grossAmount: e.target.value })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-mono-num font-bold rounded-lg border ${inputCls}`} />
-            </div>
-            <div>
-              <label className="text-[10px] font-bold uppercase text-[#D97706]">Advance Recovery (₹)</label>
-              <input type="number" min="0" value={form.advanceRecovery} onChange={(e) => setForm({ ...form, advanceRecovery: e.target.value })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-mono-num font-bold rounded-lg border ${inputCls}`} />
-            </div>
-          </div>
-
-          {/* Itemized Deductions Builder placed directly below Advance Recovery & Amount */}
-          <div className={`p-2.5 rounded-lg border space-y-1.5 ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-[#F8FAFC] border-[#E2E8F0]'}`}>
-            <div className="text-[10px] font-bold uppercase text-slate-500">Itemized Deductions (Diesel Shortage, Challan, Damage)</div>
-            <div className="grid grid-cols-12 gap-1.5">
-              <input value={dedNote} onChange={(e) => setDedNote(e.target.value)} placeholder="Deduction note" className={`col-span-6 px-2 py-1 text-xs rounded-md border ${inputCls}`} />
-              <input type="number" value={dedAmt} onChange={(e) => setDedAmt(e.target.value)} placeholder="₹ Amt" className={`col-span-4 px-2 py-1 text-xs font-mono-num rounded-md border ${inputCls}`} />
-              <button
-                type="button"
-                onClick={() => {
-                  if (!dedNote.trim() || !Number(dedAmt)) return;
-                  setForm({ ...form, deductions: [...(form.deductions || []), { note: dedNote.trim(), amount: Number(dedAmt) }] });
-                  setDedNote('');
-                  setDedAmt('');
-                }}
-                className="col-span-2 rounded-md bg-[#E11D48] text-white text-xs font-bold"
-              >
-                + Add
-              </button>
-            </div>
-            {(form.deductions || []).length > 0 && (
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                {form.deductions.map((d, idx) => (
-                  <span key={idx} className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-rose-500/15 text-[#E11D48] text-[10px] font-bold">
-                    {d.note}: {inr(d.amount)}
-                    <button type="button" onClick={() => setForm({ ...form, deductions: form.deductions.filter((_, i) => i !== idx) })} className="hover:opacity-75">&times;</button>
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label className="text-[10px] font-bold uppercase text-slate-500">Paid By</label>
-              <select value={form.paidBy} onChange={(e) => setForm({ ...form, paidBy: e.target.value })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border ${inputCls}`}>
-                <option value="Company">Company (Bank)</option>
-                <option value="Anand">Anand</option>
-                <option value="Gautam">Gautam</option>
-              </select>
-            </div>
-            {form.paidBy === 'Company' && (
-              <div>
-                <label className="text-[10px] font-bold uppercase text-slate-500">Bank Account</label>
-                <select value={form.bankId} onChange={(e) => setForm({ ...form, bankId: e.target.value })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`}>
-                  {banks.map((b) => <option key={b.id} value={b.id}>{b.name} (••{b.last4})</option>)}
-                </select>
-              </div>
-            )}
-          </div>
-
-          <input value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder="Remarks / Payment Note" className={`w-full px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`} />
-
-          {/* Live Auto-Calculated Net Payout Summary */}
-          <div className={`p-3 rounded-lg border flex items-center justify-between text-xs font-bold ${dark ? 'bg-emerald-950/30 border-emerald-800/50' : 'bg-emerald-50 border-emerald-200'}`}>
-            <span className="text-slate-500">
-              {inr(form.grossAmount)} - {inr(form.advanceRecovery)} - {inr(totalDeductions)}
-            </span>
-            <span className="text-[#059669] font-display font-mono-num text-base font-extrabold">Net: {inr(netPayable)}</span>
-          </div>
-
-          <button type="submit" className="w-full py-2 rounded-lg bg-[#0B193C] text-white text-xs font-bold uppercase">Save Driver Payout &amp; Sync</button>
-        </form>
-      </Modal>
-
-      {/* Printable Salary / Payout Slip Modal */}
-      <Modal open={Boolean(slipPayout)} onClose={() => setSlipPayout(null)} title="Driver Payout / Salary Slip" dark={dark}>
-        {slipPayout && (
-          <div className="space-y-3">
-            <div className={`p-4 rounded-xl border border-dashed space-y-3 ${dark ? 'border-slate-700 bg-[#070D19]' : 'border-slate-300 bg-[#F8FAFC]'}`}>
-              <div className="flex justify-between items-start border-b border-slate-500/20 pb-2.5">
-                <div><div className="font-display text-base font-extrabold">VELTRIX GROUP</div><div className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#059669]">Driver Payroll Voucher</div></div>
-                <div className="text-right text-xs font-mono-num"><div className="font-bold">{slipPayout.id}</div><div className="text-slate-500">{formatDateShort(slipPayout.date)} {slipPayout.time}</div></div>
-              </div>
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                <div><span className="text-[10px] uppercase font-bold text-slate-400 block">Driver</span><strong>{slipPayout.driverName}</strong></div>
-                <div className="text-right"><span className="text-[10px] uppercase font-bold text-slate-400 block">Truck Plate</span><strong className="font-mono-num">{slipPayout.plate}</strong></div>
-                <div><span className="text-[10px] uppercase font-bold text-slate-400 block">Payout Type</span><strong>{slipPayout.type}</strong></div>
-                <div className="text-right"><span className="text-[10px] uppercase font-bold text-slate-400 block">Paid By</span><strong>{slipPayout.paidBy}</strong></div>
-              </div>
-              <div className="pt-2 border-t border-slate-500/20 space-y-1 text-xs">
-                <div className="flex justify-between"><span>Gross Earnings</span><strong className="font-mono-num">{inr(slipPayout.grossAmount)}</strong></div>
-                {Number(slipPayout.advanceRecovery) > 0 && <div className="flex justify-between text-[#D97706]"><span>Less Advance Recovery</span><strong className="font-mono-num">-{inr(slipPayout.advanceRecovery)}</strong></div>}
-                {(slipPayout.deductions || []).map((d, i) => (
-                  <div key={i} className="flex justify-between text-[#E11D48]"><span>Less {d.note}</span><strong className="font-mono-num">-{inr(d.amount)}</strong></div>
-                ))}
-                <div className="flex justify-between text-sm font-bold pt-2 border-t border-slate-500/20"><span>Net Payable</span><span className="text-[#059669] font-mono-num">{inr(slipPayout.netAmount)}</span></div>
-              </div>
-              <div className="grid grid-cols-2 gap-6 pt-6 text-[10px] text-slate-400 uppercase font-bold text-center">
-                <div className="border-t border-slate-400/50 pt-1">Authorized Signatory</div>
-                <div className="border-t border-slate-400/50 pt-1">Driver Signature</div>
-              </div>
-            </div>
-            <button onClick={() => window.print()} className="w-full py-2 rounded-lg bg-[#0B193C] text-white text-xs font-bold uppercase flex items-center justify-center gap-2"><Printer className="w-4 h-4" /> Print Payout Slip</button>
-          </div>
-        )}
-      </Modal>
-    </div>
-  );
-}
-
-// ============================================================================
-// 11. PROFILE SETTINGS & ADMIN MANAGE USERS MODAL
+// 4. COMMAND CENTER (DASHBOARD)
 // ============================================================================
 function DashboardView({ trips, setTrips, fleet, banks, docs, isAdmin, dark, cardCls, headingText, mutedText, showToast }) {
   const [filterMode, setFilterMode] = useState('all');
   const months = useMemo(() => [...new Set(trips.map((t) => getMonthKey(t.date)))].sort().reverse(), [trips]);
-  const [selectedMonth, setSelectedMonth] = useState(months[0] || '2026-12');
+  const [selectedMonth, setSelectedMonth] = useState(months[0] || new Date().toISOString().slice(0, 7));
   const [pendingModalOpen, setPendingModalOpen] = useState(false);
   const [aiAnswer, setAiAnswer] = useState('');
 
@@ -1607,7 +1167,6 @@ function DashboardView({ trips, setTrips, fleet, banks, docs, isAdmin, dark, car
 
   return (
     <div className="space-y-4">
-      {/* Header Strip */}
       <div className={`rounded-xl border border-t-[3px] border-t-[#0B193C] p-4 flex flex-wrap items-center justify-between gap-3 ${cardCls}`}>
         <div>
           <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.18em] text-[#059669] mb-0.5">
@@ -1625,7 +1184,7 @@ function DashboardView({ trips, setTrips, fleet, banks, docs, isAdmin, dark, car
             ))}
           </div>
           {filterMode === 'month' && (
-            <select value={selectedMonth} onChange={(e) => setSelectedMonth(e.target.value)} className={`h-8 px-2.5 rounded-lg border text-[11px] font-semibold ${dark ? 'bg-[#070D19] border-[#1E293B] text-white' : 'bg-white border-[#E2E8F0] text-[#0B193C]'}`}>
+            <select value={selectedMonth} onChange={(e) => setSelectedMonth(e.target.value)} className={`vt-select h-8 px-2.5 rounded-lg border text-[11px] font-semibold ${dark ? 'bg-[#070D19] border-[#1E293B] text-white' : 'bg-white border-[#E2E8F0] text-[#0B193C]'}`}>
               {months.map((m) => <option key={m} value={m}>{getMonthLabel(m)}</option>)}
             </select>
           )}
@@ -1638,7 +1197,6 @@ function DashboardView({ trips, setTrips, fleet, banks, docs, isAdmin, dark, car
         </div>
       </div>
 
-      {/* 6 Executive KPI Cards */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5">
         <div className={`rounded-xl border p-3 ${cardCls}`}>
           <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-500">
@@ -1689,7 +1247,6 @@ function DashboardView({ trips, setTrips, fleet, banks, docs, isAdmin, dark, car
         </div>
       </div>
 
-      {/* Composed Analytics + Informative Expense Mix */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5">
         <section className={`lg:col-span-7 rounded-xl border p-4 ${cardCls}`}>
           <div className="flex items-center justify-between mb-3">
@@ -1715,7 +1272,6 @@ function DashboardView({ trips, setTrips, fleet, banks, docs, isAdmin, dark, car
           </div>
         </section>
 
-        {/* Informative Expense Mix Donut + Progress Bars */}
         <section className={`lg:col-span-5 rounded-xl border p-4 flex flex-col ${cardCls}`}>
           <div className="flex items-center justify-between mb-1">
             <h2 className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Expense Mix Breakdown</h2>
@@ -1772,7 +1328,6 @@ function DashboardView({ trips, setTrips, fleet, banks, docs, isAdmin, dark, car
         </section>
       </div>
 
-      {/* Veltrix AI Advisor Pro Engine */}
       <section className={`rounded-xl border border-t-[3px] border-t-[#059669] p-4 space-y-3 ${cardCls}`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
@@ -1839,7 +1394,6 @@ function DashboardView({ trips, setTrips, fleet, banks, docs, isAdmin, dark, car
         {aiAnswer && <div className={`p-2.5 rounded-lg border text-xs font-medium ${dark ? 'bg-emerald-950/30 border-emerald-800/50 text-emerald-300' : 'bg-emerald-50/70 border-emerald-200 text-[#0B193C]'}`}>{aiAnswer}</div>}
       </section>
 
-      {/* Route & Client Profitability Matrix + Live Operational Feed */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5">
         <section className={`lg:col-span-7 rounded-xl border p-4 ${cardCls}`}>
           <h2 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2.5">Route &amp; Client Profitability Matrix</h2>
@@ -1884,7 +1438,6 @@ function DashboardView({ trips, setTrips, fleet, banks, docs, isAdmin, dark, car
         </section>
       </div>
 
-      {/* Pending Collections Modal */}
       <Modal open={pendingModalOpen} onClose={() => setPendingModalOpen(false)} title="Pending Collections Audit" dark={dark}>
         <div className="space-y-2">
           {metrics.pendingTrips.length === 0 ? (
@@ -1917,7 +1470,7 @@ function DashboardView({ trips, setTrips, fleet, banks, docs, isAdmin, dark, car
 }
 
 // ============================================================================
-// 5. TRIP LOGS (TWO-WAY SYNCED WITH FINANCIAL LEDGER & BANKS)
+// 5. TRIP LOGS (FULL-WIDTH CREATE TRIP + BOTTOM-SHEET MODAL)
 // ============================================================================
 function TripsView({ trips, setTrips, setLedger, banks, setBanks, isAdmin, dark, cardCls, headingText, mutedText, inputCls, askPin, showToast }) {
   const [viewMode, setViewMode] = useState('cards');
@@ -1935,9 +1488,9 @@ function TripsView({ trips, setTrips, setLedger, banks, setBanks, isAdmin, dark,
   const months = useMemo(() => [...new Set(trips.map((t) => getMonthKey(t.date)))].sort().reverse(), [trips]);
 
   const [form, setForm] = useState({
-    plate: '', status: 'ongoing', date: '2026-12-30', challanNo: '', client: '',
-    origin: 'JAMPALI', destination: 'BALCO', material: 'COAL', ratePerTon: 770,
-    loadQty: 32, advancePayment: 0, days: 1, paymentReceived: false, expenses: [], payments: []
+    plate: '', status: 'ongoing', date: new Date().toISOString().slice(0, 10), challanNo: '', client: '',
+    origin: 'Jampali', destination: 'Balco', material: 'COAL', ratePerTon: 770,
+    loadQty: 30, advancePayment: 0, days: 1, paymentReceived: false, expenses: [], payments: []
   });
 
   const filtered = useMemo(() => trips.filter((t) => {
@@ -1947,7 +1500,7 @@ function TripsView({ trips, setTrips, setLedger, banks, setBanks, isAdmin, dark,
     if (statusFilter === 'completed' && t.status !== 'completed') return false;
     if (statusFilter === 'unpaid' && paid) return false;
     const q = search.trim().toLowerCase();
-    return !q || `${t.id} ${t.plate} ${t.client} ${t.challanNo} ${t.origin} ${t.destination}`.toLowerCase().includes(q);
+    return !q || `${t.id} ${t.plate} ${t.client} ${t.challanNo} ${t.origin} ${t.destination} ${t.material}`.toLowerCase().includes(q);
   }), [trips, monthFilter, statusFilter, search]);
 
   const handleSave = (e) => {
@@ -1956,7 +1509,8 @@ function TripsView({ trips, setTrips, setLedger, banks, setBanks, isAdmin, dark,
       return showToast('Challan No. is mandatory to mark Paid', 'danger');
     }
     const totalFare = (Number(form.ratePerTon) || 0) * (Number(form.loadQty) || 0);
-    const id = editingTrip ? editingTrip.id : `DEC26${String(trips.length + 1).padStart(2, '0')}`;
+    const prefix = new Date().toLocaleString('en-US', { month: 'short' }).toUpperCase() + String(new Date().getFullYear()).slice(-2);
+    const id = editingTrip ? editingTrip.id : `${prefix}${String(trips.length + 1).padStart(2, '0')}`;
     const savedTrip = { ...form, id, totalFare, plate: form.plate.toUpperCase(), client: form.client.toUpperCase(), challanNo: form.challanNo.toUpperCase() };
 
     if (editingTrip) {
@@ -2015,7 +1569,6 @@ function TripsView({ trips, setTrips, setLedger, banks, setBanks, isAdmin, dark,
         </div>
       </div>
 
-      {/* KPI Strip */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
         <div className={`rounded-xl border p-3 ${cardCls}`}><div className="text-[10px] font-bold uppercase text-slate-400">Total Trips</div><div className={`font-display font-mono-num text-lg font-extrabold ${headingText}`}>{filtered.length}</div></div>
         <div className={`rounded-xl border p-3 ${cardCls}`}><div className="text-[10px] font-bold uppercase text-slate-400">Ongoing</div><div className="font-display font-mono-num text-lg font-extrabold text-[#059669]">{filtered.filter((t) => t.status === 'ongoing').length}</div></div>
@@ -2023,14 +1576,13 @@ function TripsView({ trips, setTrips, setLedger, banks, setBanks, isAdmin, dark,
         <div className={`rounded-xl border p-3 ${cardCls}`}><div className="text-[10px] font-bold uppercase text-slate-400">Outstanding</div><div className="font-display font-mono-num text-lg font-extrabold text-[#D97706]">{inr(filtered.reduce((s, t) => s + getTripPending(t), 0))}</div></div>
       </div>
 
-      {/* Full-Width CREATE TRIP Button (matches Image 1) */}
       <button
         onClick={() => {
           setEditingTrip(null);
           setForm({
             plate: '',
             status: 'ongoing',
-            date: '2027-01-01',
+            date: new Date().toISOString().slice(0, 10),
             challanNo: '',
             client: '',
             origin: 'Jampali',
@@ -2051,9 +1603,8 @@ function TripsView({ trips, setTrips, setLedger, banks, setBanks, isAdmin, dark,
         <Plus className="w-4 h-4" /> CREATE TRIP
       </button>
 
-      {/* Search & Filter Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className={`flex items-center border rounded-lg px-2.5 h-9 flex-1 min-w-[180px] ${inputCls}`}>
+        <div className={`flex items-center border rounded-xl px-3 h-9 flex-1 min-w-[180px] ${inputCls}`}>
           <Search className="w-3.5 h-3.5 text-slate-400 mr-2 shrink-0" />
           <input
             value={search}
@@ -2063,12 +1614,12 @@ function TripsView({ trips, setTrips, setLedger, banks, setBanks, isAdmin, dark,
           />
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <div className={`inline-flex p-0.5 rounded-lg border ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-slate-100 border-[#E2E8F0]'}`}>
+          <div className={`inline-flex p-0.5 rounded-xl border ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-slate-100 border-[#E2E8F0]'}`}>
             {['all', 'ongoing', 'completed', 'unpaid'].map((f) => (
               <button
                 key={f}
                 onClick={() => setStatusFilter(f)}
-                className={`px-2.5 py-1 rounded-md text-[10px] font-bold uppercase ${statusFilter === f ? 'bg-[#0B193C] text-white' : 'text-slate-500'}`}
+                className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase ${statusFilter === f ? 'bg-[#0B193C] text-white' : 'text-slate-500'}`}
               >
                 {f}
               </button>
@@ -2077,7 +1628,7 @@ function TripsView({ trips, setTrips, setLedger, banks, setBanks, isAdmin, dark,
           <select
             value={monthFilter}
             onChange={(e) => setMonthFilter(e.target.value)}
-            className={`h-8 px-2.5 rounded-lg border text-xs font-semibold ${inputCls}`}
+            className={`vt-select h-8 px-2.5 rounded-xl border text-xs font-semibold ${inputCls}`}
           >
             <option value="all">All Months</option>
             {months.map((m) => (
@@ -2087,7 +1638,6 @@ function TripsView({ trips, setTrips, setLedger, banks, setBanks, isAdmin, dark,
         </div>
       </div>
 
-      {/* Empty State / Trip Cards / Table */}
       {filtered.length === 0 ? (
         <div className={`rounded-xl border p-8 text-center text-xs font-medium ${mutedText} ${cardCls}`}>
           No trips found for this view. Click &quot;+ CREATE TRIP&quot; to add a trip.
@@ -2167,7 +1717,6 @@ function TripsView({ trips, setTrips, setLedger, banks, setBanks, isAdmin, dark,
         </div>
       )}
 
-      {/* Printable Freight Memo */}
       <Modal open={Boolean(invoiceTrip)} onClose={() => setInvoiceTrip(null)} title="Freight Memo / Tax Receipt" dark={dark}>
         {invoiceTrip && (
           <div className="space-y-3">
@@ -2188,254 +1737,219 @@ function TripsView({ trips, setTrips, setLedger, banks, setBanks, isAdmin, dark,
                 <div className="flex justify-between text-sm font-bold pt-2 border-t border-slate-500/20"><span>Balance Due</span><span className="text-[#D97706] font-mono-num">{inr(getTripPending(invoiceTrip))}</span></div>
               </div>
             </div>
-            <button onClick={() => window.print()} className="w-full py-2 rounded-lg bg-[#0B193C] text-white text-xs font-bold uppercase flex items-center justify-center gap-2"><Printer className="w-4 h-4" /> Print Freight Receipt</button>
+            <button onClick={() => window.print()} className="w-full py-2.5 rounded-xl bg-[#0B193C] text-white text-xs font-bold uppercase flex items-center justify-center gap-2"><Printer className="w-4 h-4" /> Print Freight Receipt</button>
           </div>
         )}
       </Modal>
 
-      {/* Create / Edit Trip Bottom-Sheet Modal (matches Image 3) */}
-      {modalOpen && createPortal(
-        <div
-          className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center bg-[#060E24]/60 backdrop-blur-xs"
-          onClick={(e) => e.target === e.currentTarget && setModalOpen(false)}
-        >
-          <div className={`vt-modal-enter w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl border max-h-[92vh] flex flex-col overflow-hidden shadow-2xl ${
-            dark ? 'bg-[#0F172A] border-[#1E293B] text-slate-100' : 'bg-white border-[#E2E8F0] text-slate-900'
-          }`}>
-            <div className={`flex items-center justify-between px-5 py-4 border-b ${
-              dark ? 'border-[#1E293B]' : 'border-[#E2E8F0]'
-            }`}>
-              <h3 className={`font-display text-base font-extrabold tracking-tight ${dark ? 'text-white' : 'text-[#0B193C]'}`}>
-                {editingTrip ? `Edit Trip ${editingTrip.id}` : 'Create New Trip'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                className={`p-1.5 rounded-lg transition-colors ${dark ? 'text-slate-400 hover:bg-slate-800 hover:text-white' : 'text-[#0B193C] hover:bg-slate-100'}`}
-              >
-                <X className="w-5 h-5" />
-              </button>
+      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editingTrip ? `Edit Trip ${editingTrip.id}` : 'Create New Trip'} dark={dark}>
+        <form onSubmit={handleSave} className="space-y-3.5">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">TRUCK PLATE NO</label>
+              <input
+                required
+                value={form.plate}
+                onChange={(e) => setForm({ ...form, plate: e.target.value })}
+                placeholder="CG13BC0148"
+                className={`w-full px-3 py-2.5 text-sm font-medium rounded-xl border focus:outline-none focus:border-[#0B193C] ${inputCls}`}
+              />
             </div>
-
-            <form onSubmit={handleSave} className="vt-scroll p-5 overflow-y-auto space-y-3.5">
-              {/* Row 1: Truck Plate No | Status */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">TRUCK PLATE NO</label>
-                  <input
-                    required
-                    value={form.plate}
-                    onChange={(e) => setForm({ ...form, plate: e.target.value })}
-                    placeholder="CG13BC0148"
-                    className={`w-full px-3 py-2.5 text-sm font-medium rounded-xl border focus:outline-none focus:border-[#0B193C] ${inputCls}`}
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">STATUS</label>
-                  <select
-                    value={form.status}
-                    onChange={(e) => setForm({ ...form, status: e.target.value })}
-                    className={`w-full px-3 py-2.5 text-sm font-semibold rounded-xl border focus:outline-none focus:border-[#0B193C] ${inputCls}`}
-                  >
-                    <option value="ongoing">In-Progress</option>
-                    <option value="completed">Completed</option>
-                  </select>
-                </div>
-              </div>
-
-              {/* Row 2: Dispatch Date | Challan No. */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">DISPATCH DATE</label>
-                  <input
-                    type="date"
-                    required
-                    value={form.date}
-                    onChange={(e) => setForm({ ...form, date: e.target.value })}
-                    className={`w-full px-3 py-2.5 text-sm font-medium rounded-xl border focus:outline-none focus:border-[#0B193C] ${inputCls}`}
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">CHALLAN NO.</label>
-                  <input
-                    value={form.challanNo}
-                    onChange={(e) => setForm({ ...form, challanNo: e.target.value })}
-                    placeholder="e.g., 2251"
-                    className={`w-full px-3 py-2.5 text-sm font-medium rounded-xl border focus:outline-none focus:border-[#0B193C] ${inputCls}`}
-                  />
-                </div>
-              </div>
-
-              {/* Row 3: Client / Party Name */}
-              <div>
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">CLIENT / PARTY NAME</label>
-                <input
-                  required
-                  value={form.client}
-                  onChange={(e) => setForm({ ...form, client: e.target.value })}
-                  placeholder="Select or type party name (e.g., PRTPL)"
-                  className={`w-full px-3 py-2.5 text-sm font-medium rounded-xl border focus:outline-none focus:border-[#0B193C] ${inputCls}`}
-                />
-              </div>
-
-              {/* Row 4: From | To */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">FROM</label>
-                  <input
-                    required
-                    value={form.origin}
-                    onChange={(e) => setForm({ ...form, origin: e.target.value })}
-                    placeholder="Jampali"
-                    className={`w-full px-3 py-2.5 text-sm font-medium rounded-xl border focus:outline-none focus:border-[#0B193C] ${inputCls}`}
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">TO</label>
-                  <input
-                    required
-                    value={form.destination}
-                    onChange={(e) => setForm({ ...form, destination: e.target.value })}
-                    placeholder="Balco"
-                    className={`w-full px-3 py-2.5 text-sm font-medium rounded-xl border focus:outline-none focus:border-[#0B193C] ${inputCls}`}
-                  />
-                </div>
-              </div>
-
-              {/* Row 5: Material */}
-              <div>
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">MATERIAL</label>
-                <input
-                  required
-                  value={form.material}
-                  onChange={(e) => setForm({ ...form, material: e.target.value })}
-                  placeholder="COAL"
-                  className={`w-full px-3 py-2.5 text-sm font-medium rounded-xl border focus:outline-none focus:border-[#0B193C] ${inputCls}`}
-                />
-              </div>
-
-              {/* Row 6: Fare Per Ton | Load Qty (Tons) */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">FARE PER TON (₹)</label>
-                  <input
-                    type="number"
-                    required
-                    disabled={Boolean(editingTrip) && !isAdmin}
-                    value={form.ratePerTon}
-                    onChange={(e) => setForm({ ...form, ratePerTon: e.target.value })}
-                    className={`w-full px-3 py-2.5 text-sm font-mono-num font-semibold rounded-xl border focus:outline-none focus:border-[#0B193C] ${inputCls}`}
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">LOAD QTY (TONS)</label>
-                  <input
-                    type="number"
-                    required
-                    disabled={Boolean(editingTrip) && !isAdmin}
-                    value={form.loadQty}
-                    onChange={(e) => setForm({ ...form, loadQty: e.target.value })}
-                    className={`w-full px-3 py-2.5 text-sm font-mono-num font-semibold rounded-xl border focus:outline-none focus:border-[#0B193C] ${inputCls}`}
-                  />
-                </div>
-              </div>
-
-              {/* Row 7: Advance | Duration (Days) */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">ADVANCE (₹)</label>
-                  <input
-                    type="number"
-                    disabled={Boolean(editingTrip) && !isAdmin}
-                    value={form.advancePayment}
-                    onChange={(e) => setForm({ ...form, advancePayment: e.target.value })}
-                    className={`w-full px-3 py-2.5 text-sm font-mono-num font-semibold rounded-xl border focus:outline-none focus:border-[#0B193C] ${inputCls}`}
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">DURATION (DAYS)</label>
-                  <input
-                    type="number"
-                    min="1"
-                    value={form.days}
-                    onChange={(e) => setForm({ ...form, days: e.target.value })}
-                    className={`w-full px-3 py-2.5 text-sm font-mono-num font-semibold rounded-xl border focus:outline-none focus:border-[#0B193C] ${inputCls}`}
-                  />
-                </div>
-              </div>
-
-              {/* Full Payment Received Checkbox */}
-              {isAdmin && (
-                <label className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border text-xs font-bold cursor-pointer ${
-                  dark ? 'bg-emerald-950/40 border-emerald-800 text-emerald-300' : 'bg-[#ECFDF5] border-[#A7F3D0] text-[#059669]'
-                }`}>
-                  <input
-                    type="checkbox"
-                    checked={form.paymentReceived}
-                    onChange={(e) => setForm({ ...form, paymentReceived: e.target.checked })}
-                    className="w-4 h-4 accent-[#059669] rounded"
-                  />
-                  <span>Full Payment Received (Pending ₹0)</span>
-                </label>
-              )}
-
-              {/* Total Fare Summary */}
-              <div className={`flex justify-between items-center px-4 py-3 rounded-xl border text-xs font-bold ${
-                dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-[#F8FAFC] border-[#E2E8F0]'
-              }`}>
-                <span className={dark ? 'text-slate-200' : 'text-[#0B193C]'}>Total Fare (Per Ton × Load Qty)</span>
-                <span className="text-[#059669] font-mono-num text-base font-extrabold">
-                  {inr((Number(form.ratePerTon) || 0) * (Number(form.loadQty) || 0))}
-                </span>
-              </div>
-
-              {editingTrip && (
-                <>
-                  <div className="pt-2 border-t border-slate-500/15 space-y-1.5">
-                    <div className="text-[10px] font-bold uppercase text-slate-500">Trip Expenses</div>
-                    <div className="grid grid-cols-3 gap-1.5">
-                      <select value={expCat} onChange={(e) => setExpCat(e.target.value)} className={`px-2 py-1 text-xs rounded-lg border ${inputCls}`}>
-                        {['Diesel Expense', 'Toll', 'Food', 'Munshi Fee', 'Commission', 'Driver', 'Maintenance'].map((c) => <option key={c}>{c}</option>)}
-                      </select>
-                      <input type="number" value={expAmt} onChange={(e) => setExpAmt(e.target.value)} placeholder="₹ Amt" className={`px-2 py-1 text-xs font-mono-num rounded-lg border ${inputCls}`} />
-                      <button type="button" onClick={() => { if (!expAmt) return; setForm({ ...form, expenses: [...(form.expenses || []), { id: 'TEXP-' + Date.now(), category: expCat, amount: Number(expAmt) }] }); setExpAmt(''); }} className="rounded-lg bg-[#059669] text-white text-xs font-semibold">+ Add</button>
-                    </div>
-                    {(form.expenses || []).map((ex, i) => (
-                      <div key={i} className={`flex justify-between text-xs px-2.5 py-1 rounded border ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-[#F8FAFC] border-[#E2E8F0]'}`}>
-                        <span>{ex.category}</span><span className="font-mono-num font-bold text-[#E11D48]">{inr(ex.amount)}</span>
-                      </div>
-                    ))}
-                  </div>
-                  {isAdmin && (
-                    <div className="pt-2 border-t border-slate-500/15 space-y-1.5">
-                      <div className="text-[10px] font-bold uppercase text-slate-500">Part-Payments</div>
-                      <div className="grid grid-cols-3 gap-1.5">
-                        <input type="number" value={payAmt} onChange={(e) => setPayAmt(e.target.value)} placeholder="₹ Amt" className={`px-2 py-1 text-xs font-mono-num rounded-lg border ${inputCls}`} />
-                        <input value={payNote} onChange={(e) => setPayNote(e.target.value)} placeholder="Note / NEFT" className={`px-2 py-1 text-xs rounded-lg border ${inputCls}`} />
-                        <button type="button" onClick={() => { if (!payAmt) return; setForm({ ...form, payments: [...(form.payments || []), { date: '2027-01-01', amount: Number(payAmt), note: payNote }] }); setPayAmt(''); setPayNote(''); }} className="rounded-lg bg-[#0B193C] text-white text-xs font-semibold">+ Log</button>
-                      </div>
-                    </div>
-                  )}
-                </>
-              )}
-
-              <button
-                type="submit"
-                className="w-full py-3.5 rounded-xl bg-[#0B193C] hover:bg-[#060E24] text-white text-xs font-bold uppercase tracking-wider shadow-md"
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">STATUS</label>
+              <select
+                value={form.status}
+                onChange={(e) => setForm({ ...form, status: e.target.value })}
+                className={`vt-select w-full px-3 py-2.5 text-sm font-semibold rounded-xl border focus:outline-none focus:border-[#0B193C] ${inputCls}`}
               >
-                SAVE TRIP RECORD
-              </button>
-            </form>
+                <option value="ongoing">In-Progress</option>
+                <option value="completed">Completed</option>
+              </select>
+            </div>
           </div>
-        </div>,
-        document.body
-      )}
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">DISPATCH DATE</label>
+              <input
+                type="date"
+                required
+                value={form.date}
+                onChange={(e) => setForm({ ...form, date: e.target.value })}
+                className={`vt-date w-full px-3 py-2.5 text-sm font-medium rounded-xl border focus:outline-none focus:border-[#0B193C] ${inputCls}`}
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">CHALLAN NO.</label>
+              <input
+                value={form.challanNo}
+                onChange={(e) => setForm({ ...form, challanNo: e.target.value })}
+                placeholder="e.g., 2251"
+                className={`w-full px-3 py-2.5 text-sm font-medium rounded-xl border focus:outline-none focus:border-[#0B193C] ${inputCls}`}
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">CLIENT / PARTY NAME</label>
+            <input
+              required
+              value={form.client}
+              onChange={(e) => setForm({ ...form, client: e.target.value })}
+              placeholder="Select or type party name (e.g., PRTPL)"
+              className={`w-full px-3 py-2.5 text-sm font-medium rounded-xl border focus:outline-none focus:border-[#0B193C] ${inputCls}`}
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">FROM</label>
+              <input
+                required
+                value={form.origin}
+                onChange={(e) => setForm({ ...form, origin: e.target.value })}
+                placeholder="Jampali"
+                className={`w-full px-3 py-2.5 text-sm font-medium rounded-xl border focus:outline-none focus:border-[#0B193C] ${inputCls}`}
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">TO</label>
+              <input
+                required
+                value={form.destination}
+                onChange={(e) => setForm({ ...form, destination: e.target.value })}
+                placeholder="Balco"
+                className={`w-full px-3 py-2.5 text-sm font-medium rounded-xl border focus:outline-none focus:border-[#0B193C] ${inputCls}`}
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">MATERIAL</label>
+            <input
+              required
+              value={form.material}
+              onChange={(e) => setForm({ ...form, material: e.target.value })}
+              placeholder="COAL"
+              className={`w-full px-3 py-2.5 text-sm font-medium rounded-xl border focus:outline-none focus:border-[#0B193C] ${inputCls}`}
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">FARE PER TON (₹)</label>
+              <input
+                type="number"
+                required
+                disabled={Boolean(editingTrip) && !isAdmin}
+                value={form.ratePerTon}
+                onChange={(e) => setForm({ ...form, ratePerTon: e.target.value })}
+                className={`w-full px-3 py-2.5 text-sm font-mono-num font-semibold rounded-xl border focus:outline-none focus:border-[#0B193C] ${inputCls}`}
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">LOAD QTY (TONS)</label>
+              <input
+                type="number"
+                required
+                disabled={Boolean(editingTrip) && !isAdmin}
+                value={form.loadQty}
+                onChange={(e) => setForm({ ...form, loadQty: e.target.value })}
+                className={`w-full px-3 py-2.5 text-sm font-mono-num font-semibold rounded-xl border focus:outline-none focus:border-[#0B193C] ${inputCls}`}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">ADVANCE (₹)</label>
+              <input
+                type="number"
+                disabled={Boolean(editingTrip) && !isAdmin}
+                value={form.advancePayment}
+                onChange={(e) => setForm({ ...form, advancePayment: e.target.value })}
+                className={`w-full px-3 py-2.5 text-sm font-mono-num font-semibold rounded-xl border focus:outline-none focus:border-[#0B193C] ${inputCls}`}
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">DURATION (DAYS)</label>
+              <input
+                type="number"
+                min="1"
+                value={form.days}
+                onChange={(e) => setForm({ ...form, days: e.target.value })}
+                className={`w-full px-3 py-2.5 text-sm font-mono-num font-semibold rounded-xl border focus:outline-none focus:border-[#0B193C] ${inputCls}`}
+              />
+            </div>
+          </div>
+
+          {isAdmin && (
+            <label className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border text-xs font-bold cursor-pointer ${
+              dark ? 'bg-emerald-950/40 border-emerald-800 text-emerald-300' : 'bg-[#ECFDF5] border-[#A7F3D0] text-[#059669]'
+            }`}>
+              <input
+                type="checkbox"
+                checked={form.paymentReceived}
+                onChange={(e) => setForm({ ...form, paymentReceived: e.target.checked })}
+                className="w-4 h-4 accent-[#059669] rounded"
+              />
+              <span>Full Payment Received (Pending ₹0)</span>
+            </label>
+          )}
+
+          <div className={`flex justify-between items-center px-4 py-3 rounded-xl border text-xs font-bold ${
+            dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-[#F8FAFC] border-[#E2E8F0]'
+          }`}>
+            <span className={dark ? 'text-slate-200' : 'text-[#0B193C]'}>Total Fare (Per Ton × Load Qty)</span>
+            <span className="text-[#059669] font-mono-num text-base font-extrabold">
+              {inr((Number(form.ratePerTon) || 0) * (Number(form.loadQty) || 0))}
+            </span>
+          </div>
+
+          {editingTrip && (
+            <>
+              <div className="pt-2 border-t border-slate-500/15 space-y-1.5">
+                <div className="text-[10px] font-bold uppercase text-slate-500">Trip Expenses</div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  <select value={expCat} onChange={(e) => setExpCat(e.target.value)} className={`vt-select px-2 py-1 text-xs rounded-lg border ${inputCls}`}>
+                    {['Diesel Expense', 'Toll', 'Food', 'Munshi Fee', 'Commission', 'Driver', 'Maintenance'].map((c) => <option key={c}>{c}</option>)}
+                  </select>
+                  <input type="number" value={expAmt} onChange={(e) => setExpAmt(e.target.value)} placeholder="₹ Amt" className={`px-2 py-1 text-xs font-mono-num rounded-lg border ${inputCls}`} />
+                  <button type="button" onClick={() => { if (!expAmt) return; setForm({ ...form, expenses: [...(form.expenses || []), { id: 'TEXP-' + Date.now(), category: expCat, amount: Number(expAmt) }] }); setExpAmt(''); }} className="rounded-lg bg-[#059669] text-white text-xs font-semibold">+ Add</button>
+                </div>
+                {(form.expenses || []).map((ex, i) => (
+                  <div key={i} className={`flex justify-between text-xs px-2.5 py-1 rounded border ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-[#F8FAFC] border-[#E2E8F0]'}`}>
+                    <span>{ex.category}</span><span className="font-mono-num font-bold text-[#E11D48]">{inr(ex.amount)}</span>
+                  </div>
+                ))}
+              </div>
+              {isAdmin && (
+                <div className="pt-2 border-t border-slate-500/15 space-y-1.5">
+                  <div className="text-[10px] font-bold uppercase text-slate-500">Part-Payments</div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <input type="number" value={payAmt} onChange={(e) => setPayAmt(e.target.value)} placeholder="₹ Amt" className={`px-2 py-1 text-xs font-mono-num rounded-lg border ${inputCls}`} />
+                    <input value={payNote} onChange={(e) => setPayNote(e.target.value)} placeholder="Note / NEFT" className={`px-2 py-1 text-xs rounded-lg border ${inputCls}`} />
+                    <button type="button" onClick={() => { if (!payAmt) return; setForm({ ...form, payments: [...(form.payments || []), { date: new Date().toISOString().slice(0, 10), amount: Number(payAmt), note: payNote }] }); setPayAmt(''); setPayNote(''); }} className="rounded-lg bg-[#0B193C] text-white text-xs font-semibold">+ Log</button>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+
+          <button
+            type="submit"
+            className="w-full py-3.5 rounded-xl bg-[#0B193C] hover:bg-[#060E24] text-white text-xs font-bold uppercase tracking-wider shadow-md"
+          >
+            SAVE TRIP RECORD
+          </button>
+        </form>
+      </Modal>
     </div>
   );
 }
 
 // ============================================================================
-// 6. FINANCIAL LEDGER (BANKS, SMS PARSER, UPI QR, DATE & TIME)
+// 6. FINANCIAL LEDGER (ADD INCOME GREEN, ADD EXPENSE RED, FULL SMS PARSER)
 // ============================================================================
 function ExpensesView({ banks, setBanks, ledger, setLedger, trips, setTrips, isAdmin, dark, cardCls, headingText, mutedText, inputCls, askPin, showToast }) {
   const [typeFilter, setTypeFilter] = useState('all');
@@ -2449,11 +1963,27 @@ function ExpensesView({ banks, setBanks, ledger, setLedger, trips, setTrips, isA
   const [smsRaw, setSmsRaw] = useState('');
   const [copiedUpi, setCopiedUpi] = useState(false);
   const [newBank, setNewBank] = useState({ name: '', accountNo: '', balance: '' });
-  const [entryForm, setEntryForm] = useState({
-    type: 'expense', date: '2026-12-30', time: formatTimeNow(), vehicle: 'CG13BC0148',
-    tripId: 'DEC2601', category: 'DIESEL EXPENSE', desc: '', amount: '',
-    paidBy: 'Company', bankId: banks[0]?.id || ''
+
+  const todayIso = () => new Date().toISOString().slice(0, 10);
+  const defaultEntry = (type = 'expense') => ({
+    type,
+    date: todayIso(),
+    time: formatTimeNow(),
+    vehicle: 'CG13BC0148',
+    tripId: '',
+    category: type === 'income' ? 'Trip Fare' : 'Diesel Expense',
+    desc: '',
+    amount: '',
+    paidBy: 'Company',
+    bankId: banks[0]?.id || '',
+    source: 'Manual'
   });
+
+  const [entryForm, setEntryForm] = useState(() => defaultEntry('expense'));
+  const [smsForm, setSmsForm] = useState(() => ({ ...defaultEntry('expense'), source: 'SMS' }));
+
+  const INCOME_CATEGORIES = ['Trip Fare', 'Advance Received', 'Part Payment', 'Refund', 'Other Income'];
+  const EXPENSE_CATEGORIES = ['Diesel Expense', 'Toll', 'Food', 'Munshi Fee', 'Commission', 'Driver', 'Maintenance', 'Challan / Penalty', 'Other Expense'];
 
   const totalBank = useMemo(() => banks.reduce((s, b) => s + (Number(b.balance) || 0), 0), [banks]);
   const months = useMemo(() => [...new Set(ledger.map((e) => getMonthKey(e.date)))].sort().reverse(), [ledger]);
@@ -2479,51 +2009,95 @@ function ExpensesView({ banks, setBanks, ledger, setLedger, trips, setTrips, isA
   const totalInc = ledger.filter((e) => e.type === 'income').reduce((s, e) => s + Number(e.amount), 0);
   const totalExp = ledger.filter((e) => e.type === 'expense').reduce((s, e) => s + Number(e.amount), 0);
 
-  const parseSms = () => {
+  const handleAutoFillSms = () => {
+    if (!smsRaw.trim()) return showToast('Paste a bank or UPI SMS first', 'danger');
     const amtMatch = smsRaw.match(/(?:rs\.?|inr|₹)\s*([\d,]+(?:\.\d{1,2})?)/i);
     const isCredit = /\b(credited|received|deposited)\b/i.test(smsRaw);
     const acMatch = smsRaw.match(/(?:a\/c|acct|account)\s*(?:no\.?|ending|x+|\*+)*\s*(\d{4})/i);
     const matchedBank = acMatch ? banks.find((b) => b.last4 === acMatch[1]) : banks[0];
-    setEditingEntry(null);
-    setEntryForm({
-      ...entryForm,
+    const plateMatch = smsRaw.match(/\b([A-Z]{2}\d{2}[A-Z]{1,2}\d{4})\b/i);
+    const matchedTrip = plateMatch ? trips.find((t) => t.plate === plateMatch[1].toUpperCase()) : null;
+    const detectedCat = /fuel|diesel|hp|iocl|bpcl/i.test(smsRaw)
+      ? 'Diesel Expense'
+      : /toll|fastag/i.test(smsRaw)
+      ? 'Toll'
+      : /food|dhaba|hotel/i.test(smsRaw)
+      ? 'Food'
+      : isCredit
+      ? 'Trip Fare'
+      : 'Other Expense';
+
+    setSmsForm({
       type: isCredit ? 'income' : 'expense',
-      time: formatTimeNow(),
       amount: amtMatch ? amtMatch[1].replace(/,/g, '') : '',
+      date: todayIso(),
+      time: formatTimeNow(),
+      paidBy: 'Company',
       bankId: matchedBank?.id || banks[0]?.id || '',
-      category: /fuel|diesel|hp|iocl/i.test(smsRaw) ? 'DIESEL EXPENSE' : (/toll|fastag/i.test(smsRaw) ? 'TOLL' : 'OTHER'),
-      desc: smsRaw.slice(0, 48),
+      vehicle: plateMatch ? plateMatch[1].toUpperCase() : (matchedTrip?.plate || smsForm.vehicle || 'CG13BC0148'),
+      tripId: matchedTrip?.id || '',
+      category: detectedCat,
+      desc: smsRaw.trim().slice(0, 80),
       source: 'SMS'
     });
+    showToast('SMS auto-filled successfully');
+  };
+
+  const handleSaveSms = (e) => {
+    e.preventDefault();
+    const amt = Number(smsForm.amount) || 0;
+    if (amt <= 0) return showToast('Enter a valid amount', 'danger');
+    const newItem = {
+      ...smsForm,
+      id: 'L-SMS-' + Date.now(),
+      category: String(smsForm.category || 'OTHER').toUpperCase(),
+      vehicle: String(smsForm.vehicle || '').toUpperCase(),
+      amount: amt,
+      source: 'SMS'
+    };
+    setLedger((p) => [newItem, ...p]);
+    if (smsForm.paidBy === 'Company' && smsForm.bankId) {
+      setBanks((p) => p.map((b) => (b.id === smsForm.bankId ? { ...b, balance: b.balance + (smsForm.type === 'income' ? amt : -amt) } : b)));
+    }
+    if (smsForm.type === 'expense' && smsForm.tripId) {
+      setTrips((p) => p.map((t) => (t.id === smsForm.tripId ? { ...t, expenses: [...(t.expenses || []), { id: newItem.id, category: smsForm.category, amount: amt }] } : t)));
+    }
     setSmsOpen(false);
-    setEntryOpen(true);
-    showToast('SMS parsed automatically');
+    setSmsRaw('');
+    setSmsForm({ ...defaultEntry('expense'), source: 'SMS' });
+    showToast('SMS transaction saved & synced');
   };
 
   const handleSaveEntry = (e) => {
     e.preventDefault();
     const amt = Number(entryForm.amount) || 0;
+    if (amt <= 0) return showToast('Enter a valid amount', 'danger');
+    const normalized = {
+      ...entryForm,
+      amount: amt,
+      category: String(entryForm.category || 'OTHER').toUpperCase(),
+      vehicle: String(entryForm.vehicle || '').toUpperCase()
+    };
     if (editingEntry) {
-      // Reverse previous bank impact
       if (editingEntry.paidBy === 'Company' && editingEntry.bankId) {
         setBanks((p) => p.map((b) => (b.id === editingEntry.bankId ? { ...b, balance: b.balance + (editingEntry.type === 'income' ? -editingEntry.amount : editingEntry.amount) } : b)));
       }
-      const updated = { ...editingEntry, ...entryForm, amount: amt };
+      const updated = { ...editingEntry, ...normalized };
       setLedger((p) => p.map((x) => (x.id === editingEntry.id ? updated : x)));
       if (updated.paidBy === 'Company' && updated.bankId) {
         setBanks((p) => p.map((b) => (b.id === updated.bankId ? { ...b, balance: b.balance + (updated.type === 'income' ? amt : -amt) } : b)));
       }
       showToast('Entry updated & bank synced');
     } else {
-      const newItem = { ...entryForm, time: entryForm.time || formatTimeNow(), id: 'L-' + Date.now(), amount: amt };
+      const newItem = { ...normalized, time: entryForm.time || formatTimeNow(), id: 'L-' + Date.now() };
       setLedger((p) => [newItem, ...p]);
-      if (entryForm.paidBy === 'Company' && entryForm.bankId) {
-        setBanks((p) => p.map((b) => (b.id === entryForm.bankId ? { ...b, balance: b.balance + (entryForm.type === 'income' ? amt : -amt) } : b)));
+      if (normalized.paidBy === 'Company' && normalized.bankId) {
+        setBanks((p) => p.map((b) => (b.id === normalized.bankId ? { ...b, balance: b.balance + (normalized.type === 'income' ? amt : -amt) } : b)));
       }
-      if (entryForm.type === 'expense' && entryForm.tripId) {
-        setTrips((p) => p.map((t) => (t.id === entryForm.tripId ? { ...t, expenses: [...(t.expenses || []), { id: newItem.id, category: entryForm.category, amount: amt }] } : t)));
+      if (normalized.type === 'expense' && normalized.tripId) {
+        setTrips((p) => p.map((t) => (t.id === normalized.tripId ? { ...t, expenses: [...(t.expenses || []), { id: newItem.id, category: entryForm.category, amount: amt }] } : t)));
       }
-      showToast('Entry saved & synced');
+      showToast(normalized.type === 'income' ? 'Income saved & synced' : 'Expense saved & synced');
     }
     setEntryOpen(false);
     setEditingEntry(null);
@@ -2542,6 +2116,9 @@ function ExpensesView({ banks, setBanks, ledger, setLedger, trips, setTrips, isA
     });
   };
 
+  const fieldLabel = 'block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1';
+  const fieldInput = `w-full px-3 py-2.5 text-sm font-semibold rounded-xl border focus:outline-none focus:ring-2 focus:ring-[#0B193C]/20 transition ${inputCls}`;
+
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2549,14 +2126,13 @@ function ExpensesView({ banks, setBanks, ledger, setLedger, trips, setTrips, isA
         <button onClick={() => { downloadCSV('veltrix-financial-ledger.csv', ['Date', 'Time', 'TripID', 'Vehicle', 'PaidBy', 'Category', 'Type', 'Amount', 'Balance'], filtered.map((e) => [e.date, e.time || '', e.tripId, e.vehicle, e.paidBy, e.category, e.type, e.amount, e.runningBalance])); showToast('Ledger CSV exported'); }} className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold flex items-center gap-1.5 ${cardCls}`}><Download className="w-3.5 h-3.5" /> CSV</button>
       </div>
 
-      {/* Linked Banks Card */}
       <section className={`rounded-xl border border-t-[3px] border-t-[#0B193C] p-3.5 space-y-2.5 ${cardCls}`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div><div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Total Linked Bank Balance</div><div className="font-display font-mono-num text-xl font-extrabold">{inr(totalBank)}</div></div>
           <div className="flex flex-wrap gap-1.5">
-            <button onClick={() => setSmsOpen(true)} className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold flex items-center gap-1 ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-white border-[#E2E8F0]'}`}><MessageSquarePlus className="w-3.5 h-3.5 text-[#059669]" /> Capture SMS</button>
-            <button onClick={() => setBankOpen(true)} className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold flex items-center gap-1 ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-white border-[#E2E8F0]'}`}><Landmark className="w-3.5 h-3.5" /> Link Bank</button>
-            <button onClick={() => setQrOpen(true)} className="px-2.5 py-1 rounded-lg bg-[#0B193C] text-white text-[11px] font-semibold flex items-center gap-1"><QrCode className="w-3.5 h-3.5" /> UPI QR</button>
+            <button onClick={() => { setSmsForm({ ...defaultEntry('expense'), source: 'SMS' }); setSmsRaw(''); setSmsOpen(true); }} className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold flex items-center gap-1 ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-white border-[#E2E8F0]'}`}><MessageSquarePlus className="w-3.5 h-3.5 text-[#059669]" /> Capture SMS</button>
+            <button onClick={() => setBankOpen(true)} className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold flex items-center gap-1 ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-white border-[#E2E8F0]'}`}><Landmark className="w-3.5 h-3.5" /> Link Bank</button>
+            <button onClick={() => setQrOpen(true)} className="px-2.5 py-1.5 rounded-lg bg-[#0B193C] text-white text-[11px] font-semibold flex items-center gap-1"><QrCode className="w-3.5 h-3.5" /> UPI QR</button>
           </div>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
@@ -2569,25 +2145,23 @@ function ExpensesView({ banks, setBanks, ledger, setLedger, trips, setTrips, isA
         </div>
       </section>
 
-      {/* Clickable KPI Filters */}
       <div className="grid grid-cols-3 gap-2">
         <button onClick={() => setTypeFilter(typeFilter === 'income' ? 'all' : 'income')} className={`text-left p-2.5 rounded-xl border ${typeFilter === 'income' ? 'border-[#059669] ring-1 ring-[#059669]' : ''} ${cardCls}`}><div className="text-[10px] font-bold uppercase text-slate-500">Total Income</div><div className="font-display font-mono-num text-base font-extrabold text-[#059669] mt-0.5">{inr(totalInc)}</div></button>
         <button onClick={() => setTypeFilter(typeFilter === 'expense' ? 'all' : 'expense')} className={`text-left p-2.5 rounded-xl border ${typeFilter === 'expense' ? 'border-[#E11D48] ring-1 ring-[#E11D48]' : ''} ${cardCls}`}><div className="text-[10px] font-bold uppercase text-slate-500">Total Expenses</div><div className="font-display font-mono-num text-base font-extrabold text-[#E11D48] mt-0.5">{inr(totalExp)}</div></button>
         <div className={`p-2.5 rounded-xl border ${cardCls}`}><div className="text-[10px] font-bold uppercase text-slate-500">Net Profit</div><div className="font-display font-mono-num text-base font-extrabold mt-0.5">{inr(totalInc - totalExp)}</div></div>
       </div>
 
-      {/* Controls */}
-      <div className="flex flex-wrap gap-1.5">
-        <button onClick={() => { setEditingEntry(null); setEntryForm({ ...entryForm, type: 'income', category: 'TRIP FARE', time: formatTimeNow() }); setEntryOpen(true); }} className="px-3 py-1.5 rounded-lg bg-[#059669] text-white text-xs font-semibold">+ Add Income</button>
-        <button onClick={() => { setEditingEntry(null); setEntryForm({ ...entryForm, type: 'expense', category: 'DIESEL EXPENSE', time: formatTimeNow() }); setEntryOpen(true); }} className="px-3 py-1.5 rounded-lg bg-[#0B193C] text-white text-xs font-semibold">- Add Expense</button>
-        <select value={monthFilter} onChange={(e) => setMonthFilter(e.target.value)} className={`h-8 px-2.5 rounded-lg border text-xs font-semibold ${inputCls}`}>
+      {/* Add Income (Green) & Add Expense (Red) */}
+      <div className="flex flex-wrap gap-2">
+        <button onClick={() => { setEditingEntry(null); setEntryForm(defaultEntry('income')); setEntryOpen(true); }} className="px-3.5 py-2 rounded-xl bg-[#16A34A] hover:bg-green-700 text-white text-xs font-bold uppercase tracking-wide shadow-sm">+ Add Income</button>
+        <button onClick={() => { setEditingEntry(null); setEntryForm(defaultEntry('expense')); setEntryOpen(true); }} className="px-3.5 py-2 rounded-xl bg-[#DC2626] hover:bg-red-700 text-white text-xs font-bold uppercase tracking-wide shadow-sm">- Add Expense</button>
+        <select value={monthFilter} onChange={(e) => setMonthFilter(e.target.value)} className={`vt-select h-9 px-3 rounded-xl border text-xs font-semibold ${inputCls}`}>
           <option value="all">All Months</option>
           {months.map((m) => <option key={m} value={m}>{getMonthLabel(m)}</option>)}
         </select>
-        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search Trip ID, Truck, Paid By..." className={`flex-1 min-w-[160px] h-8 px-2.5 rounded-lg border text-xs ${inputCls}`} />
+        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search Trip ID, Truck, Paid By..." className={`flex-1 min-w-[160px] h-9 px-3 rounded-xl border text-xs ${inputCls}`} />
       </div>
 
-      {/* Ledger Table */}
       <div className={`rounded-xl border overflow-hidden ${cardCls}`}>
         <div className="overflow-x-auto">
           <table className="w-full text-left min-w-[760px] text-xs">
@@ -2620,41 +2194,208 @@ function ExpensesView({ banks, setBanks, ledger, setLedger, trips, setTrips, isA
         </div>
       </div>
 
-      {/* SMS Parser Modal */}
+      {/* Capture Expense from SMS Modal (Image 5 Style) */}
       <Modal open={smsOpen} onClose={() => setSmsOpen(false)} title="Capture Expense from SMS" dark={dark}>
-        <div className="space-y-3">
-          <textarea rows={4} value={smsRaw} onChange={(e) => setSmsRaw(e.target.value)} placeholder="Rs. 4,200 debited from A/c XX5795 at HP Fuel Station Highway via UPI." className={`w-full p-3 text-xs rounded-lg border ${inputCls}`} />
-          <button onClick={parseSms} className="w-full py-2 rounded-lg bg-[#059669] text-white text-xs font-bold uppercase flex items-center justify-center gap-1.5"><Wand2 className="w-4 h-4" /> Auto-Extract from SMS</button>
-        </div>
+        <form onSubmit={handleSaveSms} className="space-y-3.5">
+          <div>
+            <label className={fieldLabel}>Paste Bank / UPI SMS Message</label>
+            <textarea
+              rows={3}
+              value={smsRaw}
+              onChange={(e) => setSmsRaw(e.target.value)}
+              placeholder="e.g. Rs. 2,450 debited from A/c XX1234 on 21-12-26 at HP Fuel Station Highway via UPI."
+              className={`w-full p-3 text-sm rounded-xl border focus:outline-none focus:ring-2 focus:ring-[#0B193C]/20 ${inputCls}`}
+            />
+            <p className="text-[11px] text-slate-400 mt-1">Extracts amount, debit/credit, account last 4 digits, and merchant automatically.</p>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleAutoFillSms}
+            className="w-full py-2.5 rounded-xl bg-[#0B193C] hover:bg-[#060E24] text-white text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 shadow-sm"
+          >
+            <Wand2 className="w-4 h-4" /> Auto-Fill from SMS
+          </button>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className={fieldLabel}>Type</label>
+              <select
+                value={smsForm.type}
+                onChange={(e) => setSmsForm({ ...smsForm, type: e.target.value, category: e.target.value === 'income' ? 'Trip Fare' : 'Diesel Expense' })}
+                className={`vt-select ${fieldInput}`}
+              >
+                <option value="expense">Expense (Debit)</option>
+                <option value="income">Income (Credit)</option>
+              </select>
+            </div>
+            <div>
+              <label className={fieldLabel}>Amount (₹)</label>
+              <input type="number" required value={smsForm.amount} onChange={(e) => setSmsForm({ ...smsForm, amount: e.target.value })} placeholder="500" className={`font-mono-num ${fieldInput}`} />
+            </div>
+            <div>
+              <label className={fieldLabel}>Date</label>
+              <input type="date" required value={smsForm.date} onChange={(e) => setSmsForm({ ...smsForm, date: e.target.value })} className={`vt-date ${fieldInput}`} />
+            </div>
+            <div>
+              <label className={fieldLabel}>Paid By</label>
+              <select value={smsForm.paidBy} onChange={(e) => setSmsForm({ ...smsForm, paidBy: e.target.value })} className={`vt-select ${fieldInput}`}>
+                <option value="Company">Company</option>
+                <option value="Anand">Anand</option>
+                <option value="Gautam">Gautam</option>
+              </select>
+            </div>
+          </div>
+
+          {smsForm.paidBy === 'Company' && (
+            <div>
+              <label className={fieldLabel}>Bank Account</label>
+              <select value={smsForm.bankId} onChange={(e) => setSmsForm({ ...smsForm, bankId: e.target.value })} className={`vt-select ${fieldInput}`}>
+                {banks.length === 0 && <option value="">No bank linked</option>}
+                {banks.map((b) => <option key={b.id} value={b.id}>{b.name} ({b.last4})</option>)}
+              </select>
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className={fieldLabel}>Vehicle Plate</label>
+              <input value={smsForm.vehicle} onChange={(e) => setSmsForm({ ...smsForm, vehicle: e.target.value })} placeholder="CG13BC0148" className={`font-mono-num uppercase ${fieldInput}`} />
+            </div>
+            <div>
+              <label className={fieldLabel}>Trip ID (Auto-Captured)</label>
+              <select
+                value={smsForm.tripId}
+                onChange={(e) => {
+                  const tr = trips.find((x) => x.id === e.target.value);
+                  setSmsForm({ ...smsForm, tripId: e.target.value, vehicle: tr?.plate || smsForm.vehicle });
+                }}
+                className={`vt-select ${fieldInput} border-blue-200`}
+              >
+                <option value="">— No Trip ID —</option>
+                {trips.map((t) => <option key={t.id} value={t.id}>{t.id} ({t.plate})</option>)}
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label className={fieldLabel}>Category</label>
+            <div className="relative">
+              <Tag className="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none" />
+              <select value={smsForm.category} onChange={(e) => setSmsForm({ ...smsForm, category: e.target.value })} className={`vt-select pl-9 ${fieldInput}`}>
+                {(smsForm.type === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES).map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label className={fieldLabel}>Description / Merchant</label>
+            <input required value={smsForm.desc} onChange={(e) => setSmsForm({ ...smsForm, desc: e.target.value })} placeholder="Merchant or note" className={fieldInput} />
+          </div>
+
+          <button type="submit" className="w-full py-3 rounded-xl bg-[#DC2626] hover:bg-red-700 text-white text-xs font-bold uppercase tracking-wider shadow-sm">
+            Save SMS Transaction
+          </button>
+        </form>
       </Modal>
 
       {/* Link Bank Modal */}
       <Modal open={bankOpen} onClose={() => setBankOpen(false)} title="Link Bank Account" dark={dark}>
         <form onSubmit={(e) => { e.preventDefault(); const ac = newBank.accountNo.replace(/\D/g, ''); setBanks((p) => [...p, { id: 'B-' + Date.now(), name: newBank.name, accountNo: ac, last4: ac.slice(-4), balance: Number(newBank.balance) || 0 }]); setBankOpen(false); setNewBank({ name: '', accountNo: '', balance: '' }); showToast('Bank linked'); }} className="space-y-3">
-          <input required value={newBank.name} onChange={(e) => setNewBank({ ...newBank, name: e.target.value })} placeholder="Bank Name (e.g. SBI / ICICI)" className={`w-full px-3 py-2 text-xs rounded-lg border ${inputCls}`} />
-          <input required value={newBank.accountNo} onChange={(e) => setNewBank({ ...newBank, accountNo: e.target.value })} placeholder="Full Account Number" className={`w-full px-3 py-2 text-xs font-mono-num rounded-lg border ${inputCls}`} />
-          <input type="number" required value={newBank.balance} onChange={(e) => setNewBank({ ...newBank, balance: e.target.value })} placeholder="Opening Balance (₹)" className={`w-full px-3 py-2 text-xs font-mono-num rounded-lg border ${inputCls}`} />
-          <button type="submit" className="w-full py-2 rounded-lg bg-[#0B193C] text-white text-xs font-bold uppercase">Save Bank Account</button>
+          <div><label className={fieldLabel}>Bank Name</label><input required value={newBank.name} onChange={(e) => setNewBank({ ...newBank, name: e.target.value })} placeholder="e.g. Bandhan Bank / HDFC" className={fieldInput} /></div>
+          <div><label className={fieldLabel}>Account Number</label><input required value={newBank.accountNo} onChange={(e) => setNewBank({ ...newBank, accountNo: e.target.value })} placeholder="Full Account Number" className={`font-mono-num ${fieldInput}`} /></div>
+          <div><label className={fieldLabel}>Opening Balance (₹)</label><input type="number" required value={newBank.balance} onChange={(e) => setNewBank({ ...newBank, balance: e.target.value })} placeholder="0" className={`font-mono-num ${fieldInput}`} /></div>
+          <button type="submit" className="w-full py-3 rounded-xl bg-[#0B193C] text-white text-xs font-bold uppercase tracking-wider">Save Bank Account</button>
         </form>
       </Modal>
 
-      {/* Add / Edit Entry Modal */}
-      <Modal open={entryOpen} onClose={() => setEntryOpen(false)} title={editingEntry ? 'Edit Transaction' : (entryForm.type === 'income' ? 'Add Income Entry' : 'Add Expense Entry')} dark={dark}>
-        <form onSubmit={handleSaveEntry} className="space-y-2.5">
-          <div className="grid grid-cols-2 gap-2">
-            <div><label className="text-[10px] font-bold uppercase text-slate-500">Date</label><input type="date" required value={entryForm.date} onChange={(e) => setEntryForm({ ...entryForm, date: e.target.value })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`} /></div>
-            <div><label className="text-[10px] font-bold uppercase text-slate-500">Time</label><input type="time" required value={entryForm.time || formatTimeNow()} onChange={(e) => setEntryForm({ ...entryForm, time: e.target.value })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`} /></div>
+      {/* Add / Edit Income & Expense Modal (Images 1 & 3 Style) */}
+      <Modal
+        open={entryOpen}
+        onClose={() => setEntryOpen(false)}
+        title={editingEntry ? 'Edit Transaction' : (entryForm.type === 'income' ? 'Add Income Entry' : 'Add Expense Entry')}
+        dark={dark}
+      >
+        <form onSubmit={handleSaveEntry} className="space-y-3.5">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className={fieldLabel}>Type</label>
+              <select
+                value={entryForm.type}
+                onChange={(e) => setEntryForm({ ...entryForm, type: e.target.value, category: e.target.value === 'income' ? 'Trip Fare' : 'Diesel Expense' })}
+                className={`vt-select ${fieldInput}`}
+              >
+                <option value="income">Income</option>
+                <option value="expense">Expense</option>
+              </select>
+            </div>
+            <div>
+              <label className={fieldLabel}>Date</label>
+              <input type="date" required value={entryForm.date} onChange={(e) => setEntryForm({ ...entryForm, date: e.target.value })} className={`vt-date ${fieldInput}`} />
+            </div>
+            <div>
+              <label className={fieldLabel}>Paid By</label>
+              <select value={entryForm.paidBy} onChange={(e) => setEntryForm({ ...entryForm, paidBy: e.target.value })} className={`vt-select ${fieldInput}`}>
+                <option value="Company">Company</option>
+                <option value="Anand">Anand</option>
+                <option value="Gautam">Gautam</option>
+              </select>
+            </div>
+            <div>
+              <label className={fieldLabel}>Bank Account</label>
+              <select value={entryForm.bankId} onChange={(e) => setEntryForm({ ...entryForm, bankId: e.target.value })} className={`vt-select ${fieldInput}`}>
+                {banks.length === 0 && <option value="">No bank linked</option>}
+                {banks.map((b) => <option key={b.id} value={b.id}>{b.name} ({b.last4})</option>)}
+              </select>
+            </div>
+            <div>
+              <label className={fieldLabel}>Vehicle Plate</label>
+              <input value={entryForm.vehicle} onChange={(e) => setEntryForm({ ...entryForm, vehicle: e.target.value })} placeholder="CG13BC0148" className={`font-mono-num uppercase ${fieldInput}`} />
+            </div>
+            <div>
+              <label className={fieldLabel}>Trip ID (Select Generated)</label>
+              <select
+                value={entryForm.tripId}
+                onChange={(e) => {
+                  const tr = trips.find((x) => x.id === e.target.value);
+                  setEntryForm({ ...entryForm, tripId: e.target.value, vehicle: tr?.plate || entryForm.vehicle });
+                }}
+                className={`vt-select ${fieldInput} border-blue-200`}
+              >
+                <option value="">Select Trip ID</option>
+                {trips.map((t) => <option key={t.id} value={t.id}>{t.id} ({t.plate})</option>)}
+              </select>
+            </div>
           </div>
-          <div className="grid grid-cols-2 gap-2">
-            <select value={entryForm.paidBy} onChange={(e) => setEntryForm({ ...entryForm, paidBy: e.target.value })} className={`px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`}><option value="Company">Company</option><option value="Anand">Anand</option><option value="Gautam">Gautam</option></select>
-            <select value={entryForm.tripId} onChange={(e) => { const tr = trips.find((x) => x.id === e.target.value); setEntryForm({ ...entryForm, tripId: e.target.value, vehicle: tr?.plate || entryForm.vehicle }); }} className={`px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`}>
-              <option value="">No Trip ID</option>
-              {trips.map((t) => <option key={t.id} value={t.id}>{t.id} ({t.plate})</option>)}
-            </select>
+
+          <div>
+            <label className={fieldLabel}>Category</label>
+            <div className="relative">
+              <Tag className="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none" />
+              <select value={entryForm.category} onChange={(e) => setEntryForm({ ...entryForm, category: e.target.value })} className={`vt-select pl-9 ${fieldInput}`}>
+                {(entryForm.type === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES).map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </div>
           </div>
-          <input required value={entryForm.desc} onChange={(e) => setEntryForm({ ...entryForm, desc: e.target.value })} placeholder="Description / Merchant" className={`w-full px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`} />
-          <input type="number" required value={entryForm.amount} onChange={(e) => setEntryForm({ ...entryForm, amount: e.target.value })} placeholder="Amount (₹)" className={`w-full px-2.5 py-1.5 text-xs font-mono-num rounded-lg border ${inputCls}`} />
-          <button type="submit" className="w-full py-2 rounded-lg bg-[#0B193C] text-white text-xs font-bold uppercase">Save &amp; Sync</button>
+
+          <div>
+            <label className={fieldLabel}>Description</label>
+            <input required value={entryForm.desc} onChange={(e) => setEntryForm({ ...entryForm, desc: e.target.value })} placeholder="Expense or income note" className={fieldInput} />
+          </div>
+
+          <div>
+            <label className={fieldLabel}>Amount (₹)</label>
+            <input type="number" required value={entryForm.amount} onChange={(e) => setEntryForm({ ...entryForm, amount: e.target.value })} placeholder="500" className={`font-mono-num ${fieldInput}`} />
+          </div>
+
+          <button
+            type="submit"
+            className={`w-full py-3 rounded-xl text-white text-xs font-bold uppercase tracking-wider shadow-sm transition ${
+              entryForm.type === 'income' ? 'bg-[#16A34A] hover:bg-green-700' : 'bg-[#DC2626] hover:bg-red-700'
+            }`}
+          >
+            {entryForm.type === 'income' ? 'Save Income' : 'Save Expense'}
+          </button>
         </form>
       </Modal>
 
@@ -2666,7 +2407,7 @@ function ExpensesView({ banks, setBanks, ledger, setLedger, trips, setTrips, isA
             <div className="font-display text-xs font-bold mt-2">M/S VELTRIX GROUP</div>
             <div className="text-[11px] font-mono-num text-slate-500">veltrix@ybl</div>
           </div>
-          <button onClick={() => { navigator.clipboard?.writeText('veltrix@ybl'); setCopiedUpi(true); showToast('Copied UPI ID: veltrix@ybl'); setTimeout(() => setCopiedUpi(false), 1800); }} className="w-full py-2 rounded-lg bg-[#059669] text-white text-xs font-bold uppercase flex items-center justify-center gap-1.5">
+          <button onClick={() => { navigator.clipboard?.writeText('veltrix@ybl'); setCopiedUpi(true); showToast('Copied UPI ID: veltrix@ybl'); setTimeout(() => setCopiedUpi(false), 1800); }} className="w-full py-2.5 rounded-xl bg-[#059669] text-white text-xs font-bold uppercase flex items-center justify-center gap-1.5">
             {copiedUpi ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />} {copiedUpi ? 'Copied veltrix@ybl' : 'Copy UPI ID'}
           </button>
         </div>
@@ -2682,7 +2423,7 @@ function LedgerBookView({ ledger, setLedger, banks, trips, setTrips, dark, cardC
   const [person, setPerson] = useState('all');
   const [selectedParty, setSelectedParty] = useState('');
   const [addOpen, setAddOpen] = useState(false);
-  const [form, setForm] = useState({ date: '2026-12-30', paidBy: 'Anand', type: 'expense', vehicle: 'CG13BC0148', tripId: 'DEC2601', category: 'TOLL', desc: '', amount: '' });
+  const [form, setForm] = useState({ date: new Date().toISOString().slice(0, 10), paidBy: 'Anand', type: 'expense', vehicle: '', tripId: '', category: 'TOLL', desc: '', amount: '' });
 
   const personal = ledger.filter((e) => e.paidBy === 'Anand' || e.paidBy === 'Gautam');
   const sum = (p) => personal.filter((e) => e.paidBy === p).reduce((s, e) => s + (e.type === 'expense' ? Number(e.amount) : -Number(e.amount)), 0);
@@ -2742,7 +2483,6 @@ function LedgerBookView({ ledger, setLedger, banks, trips, setTrips, dark, cardC
         </div>
       </div>
 
-      {/* Month-Wise Report Card */}
       <section className={`rounded-xl border border-t-[3px] border-t-[#0B193C] p-4 space-y-3 ${cardCls}`}>
         <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Month-Wise Financial Report</div>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 text-xs">
@@ -2765,7 +2505,6 @@ function LedgerBookView({ ledger, setLedger, banks, trips, setTrips, dark, cardC
         </div>
       </section>
 
-      {/* Partner Settlement Summary */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
         <div className={`rounded-xl border p-3.5 ${cardCls}`}><div className="text-[10px] font-bold uppercase text-blue-500">Anand Paid (Net)</div><div className={`font-display font-mono-num text-xl font-extrabold mt-1 ${headingText}`}>{inr(anand)}</div></div>
         <div className={`rounded-xl border p-3.5 ${cardCls}`}><div className="text-[10px] font-bold uppercase text-violet-500">Gautam Paid (Net)</div><div className={`font-display font-mono-num text-xl font-extrabold mt-1 ${headingText}`}>{inr(gautam)}</div></div>
@@ -2776,7 +2515,6 @@ function LedgerBookView({ ledger, setLedger, banks, trips, setTrips, dark, cardC
         </div>
       </div>
 
-      {/* Person Filter & Party Chips */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className={`inline-flex p-0.5 rounded-lg border ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-slate-100 border-[#E2E8F0]'}`}>
           {['all', 'Anand', 'Gautam'].map((p) => (
@@ -2792,7 +2530,6 @@ function LedgerBookView({ ledger, setLedger, banks, trips, setTrips, dark, cardC
         </div>
       </div>
 
-      {/* Partner Transactions Table */}
       <div className={`rounded-xl border overflow-hidden ${cardCls}`}>
         <div className="overflow-x-auto">
           <table className="w-full text-left min-w-[540px] text-xs">
@@ -2815,14 +2552,17 @@ function LedgerBookView({ ledger, setLedger, banks, trips, setTrips, dark, cardC
       </div>
 
       <Modal open={addOpen} onClose={() => setAddOpen(false)} title="Add Partner Transaction" dark={dark}>
-        <form onSubmit={handleAdd} className="space-y-2.5">
-          <div className="grid grid-cols-2 gap-2">
-            <select value={form.paidBy} onChange={(e) => setForm({ ...form, paidBy: e.target.value })} className={`px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`}><option value="Anand">Anand</option><option value="Gautam">Gautam</option></select>
-            <select value={form.tripId} onChange={(e) => { const tr = trips.find((x) => x.id === e.target.value); setForm({ ...form, tripId: e.target.value, vehicle: tr?.plate || form.vehicle }); }} className={`px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`}>{trips.map((t) => <option key={t.id} value={t.id}>{t.id} ({t.plate})</option>)}</select>
+        <form onSubmit={handleAdd} className="space-y-3">
+          <div className="grid grid-cols-2 gap-2.5">
+            <select value={form.paidBy} onChange={(e) => setForm({ ...form, paidBy: e.target.value })} className={`vt-select px-3 py-2 text-xs font-semibold rounded-xl border ${inputCls}`}><option value="Anand">Anand</option><option value="Gautam">Gautam</option></select>
+            <select value={form.tripId} onChange={(e) => { const tr = trips.find((x) => x.id === e.target.value); setForm({ ...form, tripId: e.target.value, vehicle: tr?.plate || form.vehicle }); }} className={`vt-select px-3 py-2 text-xs font-semibold rounded-xl border ${inputCls}`}>
+              <option value="">No Trip ID</option>
+              {trips.map((t) => <option key={t.id} value={t.id}>{t.id} ({t.plate})</option>)}
+            </select>
           </div>
-          <input required value={form.desc} onChange={(e) => setForm({ ...form, desc: e.target.value })} placeholder="Description" className={`w-full px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`} />
-          <input type="number" required value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} placeholder="Amount (₹)" className={`w-full px-2.5 py-1.5 text-xs font-mono-num rounded-lg border ${inputCls}`} />
-          <button type="submit" className="w-full py-2 rounded-lg bg-[#0B193C] text-white text-xs font-bold uppercase">Save &amp; Sync</button>
+          <input required value={form.desc} onChange={(e) => setForm({ ...form, desc: e.target.value })} placeholder="Description" className={`w-full px-3 py-2 text-xs rounded-xl border ${inputCls}`} />
+          <input type="number" required value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} placeholder="Amount (₹)" className={`w-full px-3 py-2 text-xs font-mono-num rounded-xl border ${inputCls}`} />
+          <button type="submit" className="w-full py-2.5 rounded-xl bg-[#0B193C] text-white text-xs font-bold uppercase">Save &amp; Sync</button>
         </form>
       </Modal>
     </div>
@@ -2830,22 +2570,54 @@ function LedgerBookView({ ledger, setLedger, banks, trips, setTrips, dark, cardC
 }
 
 // ============================================================================
-// 8. FLEET MANAGEMENT (5 TABS + LEADERBOARD + MAINTENANCE SYNC)
+// 8. FLEET MANAGEMENT (IMAGE 7 DESIGN + 5 TABS + LEADERBOARD + MAINTENANCE SYNC)
 // ============================================================================
 function FleetView({ fleet, setFleet, drivers, setDrivers, docs, setDocs, maintLogs, setMaintLogs, trips, setLedger, banks, setBanks, isAdmin, dark, cardCls, headingText, mutedText, inputCls, askPin, showToast }) {
   const [tab, setTab] = useState('vehicles');
   const [search, setSearch] = useState('');
   const [truckModal, setTruckModal] = useState(false);
+  const [editingTruck, setEditingTruck] = useState(null);
   const [maintModal, setMaintModal] = useState(false);
   const [driverModal, setDriverModal] = useState(false);
   const [docModal, setDocModal] = useState(false);
 
   const [tForm, setTForm] = useState({ plate: '', model: '', driver: '', status: 'active' });
-  const [mForm, setMForm] = useState({ plate: fleet[0]?.plate || '', type: 'Preventive Service', date: '2026-12-30', cost: '', notes: '', setMaint: true });
+  const [mForm, setMForm] = useState({ plate: fleet[0]?.plate || '', type: 'Preventive Service', date: new Date().toISOString().slice(0, 10), cost: '', notes: '', setMaint: true });
   const [dForm, setDForm] = useState({ name: '', phone: '', plate: fleet[0]?.plate || '', status: 'available' });
   const [docForm, setDocForm] = useState({ plate: fleet[0]?.plate || '', type: 'Insurance', number: '', expiry: '2027-06-30' });
 
   const q = search.trim().toLowerCase();
+
+  const openAddTruck = () => {
+    setEditingTruck(null);
+    setTForm({ plate: '', model: '', driver: '', status: 'active' });
+    setTruckModal(true);
+  };
+
+  const openEditTruck = (truck) => {
+    setEditingTruck(truck);
+    setTForm({ plate: truck.plate, model: truck.model, driver: truck.driver, status: truck.status });
+    setTruckModal(true);
+  };
+
+  const handleSaveTruck = (e) => {
+    e.preventDefault();
+    const payload = {
+      plate: tForm.plate.toUpperCase(),
+      model: tForm.model.toUpperCase(),
+      driver: tForm.driver,
+      status: tForm.status
+    };
+    if (editingTruck) {
+      setFleet((p) => p.map((x) => (x.id === editingTruck.id ? { ...x, ...payload } : x)));
+      showToast(`${payload.plate} updated`);
+    } else {
+      setFleet((p) => [{ id: 'F-' + Date.now(), ...payload }, ...p]);
+      showToast('Truck added');
+    }
+    setTruckModal(false);
+    setEditingTruck(null);
+  };
 
   const handleSaveMaint = (e) => {
     e.preventDefault();
@@ -2872,55 +2644,123 @@ function FleetView({ fleet, setFleet, drivers, setDrivers, docs, setDocs, maintL
     return { ...d, tripCount: dTrips.length, dist, fuel, idle, kmpl: fuel > 0 ? dist / fuel : 0 };
   }).sort((a, b) => b.tripCount - a.tripCount), [drivers, trips]);
 
+  const fieldLabel = 'block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1';
+  const fieldInput = `w-full px-3 py-2.5 text-sm font-semibold rounded-xl border focus:outline-none focus:ring-2 focus:ring-[#0B193C]/20 ${inputCls}`;
+
   return (
     <div className="space-y-3.5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div><h1 className={`font-display text-lg font-extrabold tracking-tight ${headingText}`}>Fleet Management</h1><p className={`text-[11px] ${mutedText}`}>Vehicles, maintenance, drivers, compliance &amp; leaderboard</p></div>
-        <div className="flex flex-wrap gap-1.5">
-          <button onClick={() => setTruckModal(true)} className="px-3 py-1.5 rounded-lg bg-[#0B193C] text-white text-xs font-semibold flex items-center gap-1"><Plus className="w-3.5 h-3.5" /> Add Truck</button>
-          <button onClick={() => setMaintModal(true)} className="px-3 py-1.5 rounded-lg bg-[#D97706] text-white text-xs font-semibold flex items-center gap-1"><Wrench className="w-3.5 h-3.5" /> Log Maintenance</button>
-          <button onClick={() => setDriverModal(true)} className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold ${cardCls}`}>+ Driver</button>
-          <button onClick={() => setDocModal(true)} className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold ${cardCls}`}>+ Doc</button>
-        </div>
+      <div>
+        <h1 className={`font-display text-xl font-extrabold tracking-tight uppercase ${headingText}`}>Fleet Management</h1>
+        <p className={`text-[11px] font-bold uppercase tracking-[0.14em] ${mutedText}`}>Industrial Asset &amp; Driver Registry</p>
       </div>
 
-      {/* 4 KPI Cards */}
+      {/* 4 KPI Cards with Icons */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
-        <div className={`rounded-xl border p-3 ${cardCls}`}><div className="text-[10px] font-bold uppercase text-slate-400">Total Trucks</div><div className={`font-display font-mono-num text-lg font-extrabold ${headingText}`}>{fleet.length}</div></div>
-        <div className={`rounded-xl border p-3 ${cardCls}`}><div className="text-[10px] font-bold uppercase text-slate-400">Active</div><div className="font-display font-mono-num text-lg font-extrabold text-blue-500">{fleet.filter((f) => f.status === 'active').length}</div></div>
-        <div className={`rounded-xl border p-3 ${cardCls}`}><div className="text-[10px] font-bold uppercase text-slate-400">On Trip</div><div className="font-display font-mono-num text-lg font-extrabold text-[#059669]">{fleet.filter((f) => f.status === 'on-trip').length}</div></div>
-        <div className={`rounded-xl border p-3 ${cardCls}`}><div className="text-[10px] font-bold uppercase text-slate-400">Maintenance</div><div className="font-display font-mono-num text-lg font-extrabold text-[#D97706]">{fleet.filter((f) => f.status === 'maintenance').length}</div></div>
+        <div className={`rounded-2xl border p-3.5 flex items-center justify-between shadow-sm ${cardCls}`}>
+          <div>
+            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Total Trucks</div>
+            <div className={`font-display font-mono-num text-xl font-extrabold mt-0.5 ${headingText}`}>{fleet.length}</div>
+          </div>
+          <Truck className="w-5 h-5 text-slate-400" />
+        </div>
+        <div className={`rounded-2xl border p-3.5 flex items-center justify-between shadow-sm ${cardCls}`}>
+          <div>
+            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Active</div>
+            <div className={`font-display font-mono-num text-xl font-extrabold mt-0.5 ${headingText}`}>{fleet.filter((f) => f.status === 'active').length}</div>
+          </div>
+          <Activity className="w-5 h-5 text-slate-400" />
+        </div>
+        <div className={`rounded-2xl border p-3.5 flex items-center justify-between shadow-sm ${cardCls}`}>
+          <div>
+            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">On Trip</div>
+            <div className="font-display font-mono-num text-xl font-extrabold text-[#059669] mt-0.5">{fleet.filter((f) => f.status === 'on-trip').length}</div>
+          </div>
+          <Navigation className="w-5 h-5 text-[#059669]" />
+        </div>
+        <div className={`rounded-2xl border p-3.5 flex items-center justify-between shadow-sm ${cardCls}`}>
+          <div>
+            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Maintenance</div>
+            <div className="font-display font-mono-num text-xl font-extrabold text-[#D97706] mt-0.5">{fleet.filter((f) => f.status === 'maintenance').length}</div>
+          </div>
+          <Wrench className="w-5 h-5 text-[#D97706]" />
+        </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <div className={`flex items-center border rounded-lg px-2.5 h-8 flex-1 min-w-[180px] ${inputCls}`}>
-          <Search className="w-3.5 h-3.5 text-slate-400 mr-2" />
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search plate, driver, issue, document..." className="w-full bg-transparent text-xs focus:outline-none" />
-        </div>
-        <div className={`grid grid-cols-5 p-0.5 rounded-lg border ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-slate-100 border-[#E2E8F0]'}`}>
-          {['vehicles', 'maintenance', 'drivers', 'documents', 'reports'].map((t) => (
-            <button key={t} onClick={() => setTab(t)} className={`px-2.5 py-1 rounded-md text-[10px] font-bold uppercase ${tab === t ? 'bg-[#0B193C] text-white' : 'text-slate-500'}`}>{t}</button>
-          ))}
-        </div>
+      {/* Action Buttons Row */}
+      <div className="grid grid-cols-2 gap-2.5">
+        <button onClick={openAddTruck} className="py-3 rounded-xl bg-[#0B193C] hover:bg-[#060E24] text-white text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-sm">
+          <Plus className="w-4 h-4" /> Add New Truck
+        </button>
+        <button onClick={() => setMaintModal(true)} className="py-3 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-[#D97706] text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5">
+          <Wrench className="w-4 h-4" /> Maintenance
+        </button>
+      </div>
+
+      {/* Search Bar */}
+      <div className={`flex items-center border rounded-xl px-3 h-10 ${inputCls}`}>
+        <Search className="w-4 h-4 text-slate-400 mr-2 shrink-0" />
+        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="SEARCH BY TRUCK NO, DRIVER, ISSUE, STATUS" className="w-full bg-transparent text-xs font-medium focus:outline-none" />
+      </div>
+
+      {/* 5 Tabs */}
+      <div className={`grid grid-cols-5 p-1 rounded-xl border ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-slate-100 border-[#E2E8F0]'}`}>
+        {['vehicles', 'maintenance', 'drivers', 'documents', 'reports'].map((t) => (
+          <button
+            key={t}
+            onClick={() => setTab(t)}
+            className={`py-2 rounded-lg text-[10px] font-bold uppercase tracking-wide transition ${
+              tab === t ? (dark ? 'bg-[#0F172A] text-white shadow-sm' : 'bg-white text-[#0B193C] shadow-sm') : 'text-slate-500'
+            }`}
+          >
+            {t}
+          </button>
+        ))}
       </div>
 
       {tab === 'vehicles' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-          {fleet.filter((f) => !q || `${f.plate} ${f.model} ${f.driver} ${f.status}`.toLowerCase().includes(q)).map((f) => (
-            <div key={f.id} className={`rounded-xl border border-t-[3px] border-t-[#0B193C] p-3.5 flex items-start justify-between gap-3 ${cardCls}`}>
-              <div>
-                <div className="font-mono-num text-sm font-bold">{f.plate}</div>
-                <div className={`text-[11px] font-medium ${mutedText}`}>{f.model}</div>
-                <div className="text-[11px] text-slate-400 mt-1">Driver: <strong>{f.driver}</strong></div>
+        <div className="space-y-2.5">
+          {fleet.filter((f) => !q || `${f.plate} ${f.model} ${f.driver} ${f.status}`.toLowerCase().includes(q)).map((f) => {
+            const tripCount = trips.filter((t) => t.plate === f.plate).length;
+            const idleHours = trips.filter((t) => t.plate === f.plate).reduce((s, t) => s + (Number(t.idleHours) || 0), 0);
+            const isOnTrip = f.status === 'on-trip';
+            const isMaint = f.status === 'maintenance';
+            return (
+              <div key={f.id} className={`rounded-2xl border p-4 shadow-sm ${cardCls}`}>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start gap-3 min-w-0">
+                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${dark ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-[#0B193C]'}`}>
+                      <Truck className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="font-mono-num text-base font-extrabold leading-tight">{f.plate}</div>
+                      <div className={`text-[11px] font-semibold uppercase tracking-wide mt-0.5 ${mutedText}`}>{f.model}</div>
+                      <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase ${dark ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-600'}`}>Driver: {f.driver || 'Unassigned'}</span>
+                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase font-mono-num ${dark ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-600'}`}>Trips: {tripCount}</span>
+                        <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase font-mono-num bg-amber-500/15 text-[#D97706]">Idle: {idleHours.toFixed(1)} hrs</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => openEditTruck(f)}
+                        className={`mt-3 px-3 py-1.5 rounded-lg border text-[10px] font-bold uppercase inline-flex items-center gap-1.5 ${dark ? 'border-slate-700 hover:bg-slate-800 text-slate-200' : 'border-slate-200 hover:bg-slate-50 text-[#0B193C]'}`}
+                      >
+                        <Pencil className="w-3 h-3" /> Edit
+                      </button>
+                    </div>
+                  </div>
+                  <span className={`px-2.5 py-1 rounded-full text-[9px] font-extrabold uppercase whitespace-nowrap border ${
+                    isOnTrip
+                      ? 'bg-emerald-500/10 text-[#059669] border-emerald-500/30'
+                      : isMaint
+                      ? 'bg-amber-500/10 text-[#D97706] border-amber-500/30'
+                      : 'bg-blue-500/10 text-blue-500 border-blue-500/30'
+                  }`}>
+                    {f.status.replace('-', ' ')}
+                  </span>
+                </div>
               </div>
-              <div className="flex flex-col items-end gap-2">
-                <span className={`px-2 py-0.5 rounded text-[9px] font-bold uppercase ${f.status === 'on-trip' ? 'bg-emerald-500/15 text-[#059669]' : f.status === 'maintenance' ? 'bg-amber-500/15 text-[#D97706]' : 'bg-blue-500/15 text-blue-500'}`}>{f.status}</span>
-                {f.status === 'maintenance' && (
-                  <button onClick={() => { setFleet((p) => p.map((x) => (x.id === f.id ? { ...x, status: 'active' } : x))); showToast(`${f.plate} marked Active`); }} className="text-[10px] font-bold text-[#059669] underline">Mark Active</button>
-                )}
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -2944,23 +2784,31 @@ function FleetView({ fleet, setFleet, drivers, setDrivers, docs, setDocs, maintL
       )}
 
       {tab === 'drivers' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-          {drivers.filter((d) => !q || `${d.name} ${d.plate} ${d.phone}`.toLowerCase().includes(q)).map((d) => (
-            <div key={d.id} className={`rounded-xl border p-3.5 flex items-center justify-between gap-3 ${cardCls}`}>
-              <div>
-                <div className="text-sm font-bold">{d.name}</div>
-                <div className={`text-[11px] font-mono-num ${mutedText}`}>{d.plate} &bull; {d.phone}</div>
+        <div className="space-y-2.5">
+          <div className="flex justify-end">
+            <button onClick={() => setDriverModal(true)} className="px-3 py-1.5 rounded-xl bg-[#0B193C] text-white text-xs font-bold uppercase">+ Add Driver</button>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            {drivers.filter((d) => !q || `${d.name} ${d.plate} ${d.phone}`.toLowerCase().includes(q)).map((d) => (
+              <div key={d.id} className={`rounded-xl border p-3.5 flex items-center justify-between gap-3 ${cardCls}`}>
+                <div>
+                  <div className="text-sm font-bold">{d.name}</div>
+                  <div className={`text-[11px] font-mono-num ${mutedText}`}>{d.plate} &bull; {d.phone}</div>
+                </div>
+                <button onClick={() => setDrivers((p) => p.map((x) => (x.id === d.id ? { ...x, status: x.status === 'on-leave' ? 'available' : 'on-leave' } : x)))} className={`px-2 py-0.5 rounded text-[9px] font-bold uppercase ${d.status === 'on-trip' ? 'bg-emerald-500/15 text-[#059669]' : d.status === 'on-leave' ? 'bg-amber-500/15 text-[#D97706]' : 'bg-blue-500/15 text-blue-500'}`}>
+                  {d.status}
+                </button>
               </div>
-              <button onClick={() => setDrivers((p) => p.map((x) => (x.id === d.id ? { ...x, status: x.status === 'on-leave' ? 'available' : 'on-leave' } : x)))} className={`px-2 py-0.5 rounded text-[9px] font-bold uppercase ${d.status === 'on-trip' ? 'bg-emerald-500/15 text-[#059669]' : d.status === 'on-leave' ? 'bg-amber-500/15 text-[#D97706]' : 'bg-blue-500/15 text-blue-500'}`}>
-                {d.status}
-              </button>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
       )}
 
       {tab === 'documents' && (
-        <div className="space-y-2">
+        <div className="space-y-2.5">
+          <div className="flex justify-end">
+            <button onClick={() => setDocModal(true)} className="px-3 py-1.5 rounded-xl bg-[#0B193C] text-white text-xs font-bold uppercase">+ Add Document</button>
+          </div>
           {docs.filter((doc) => !q || `${doc.plate} ${doc.type} ${doc.number}`.toLowerCase().includes(q)).map((doc) => {
             const days = getDaysUntil(doc.expiry);
             const expired = days < 0;
@@ -3004,7 +2852,6 @@ function FleetView({ fleet, setFleet, drivers, setDrivers, docs, setDocs, maintL
               <button onClick={() => { downloadCSV('veltrix-fleet-report.csv', ['Driver', 'Plate', 'Trips', 'Distance', 'Fuel(L)', 'km/L', 'Idle(h)'], driverStats.map((d) => [d.name, d.plate, d.tripCount, d.dist, d.fuel, d.kmpl.toFixed(2), d.idle.toFixed(1)])); showToast('Fleet Report CSV exported'); }} className="px-3 py-1.5 rounded-lg bg-[#0B193C] text-white text-xs font-semibold">CSV</button>
             </div>
           </div>
-
           <div className={`rounded-xl border overflow-hidden ${cardCls}`}>
             <div className="overflow-x-auto">
               <table className="w-full text-left min-w-[560px] text-xs">
@@ -3030,44 +2877,52 @@ function FleetView({ fleet, setFleet, drivers, setDrivers, docs, setDocs, maintL
         </div>
       )}
 
-      <Modal open={truckModal} onClose={() => setTruckModal(false)} title="Add New Truck" dark={dark}>
-        <form onSubmit={(e) => { e.preventDefault(); setFleet((p) => [{ id: 'F-' + Date.now(), plate: tForm.plate.toUpperCase(), model: tForm.model.toUpperCase(), driver: tForm.driver, status: tForm.status }, ...p]); setTruckModal(false); showToast('Truck added'); }} className="space-y-2.5">
-          <input required value={tForm.plate} onChange={(e) => setTForm({ ...tForm, plate: e.target.value })} placeholder="Plate No (e.g. CG13BC0148)" className={`w-full px-2.5 py-1.5 text-xs font-mono-num rounded-lg border ${inputCls}`} />
-          <input required value={tForm.model} onChange={(e) => setTForm({ ...tForm, model: e.target.value })} placeholder="Model (e.g. TATA PRIMA 4028.S)" className={`w-full px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`} />
-          <input required value={tForm.driver} onChange={(e) => setTForm({ ...tForm, driver: e.target.value })} placeholder="Assigned Driver" className={`w-full px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`} />
-          <button type="submit" className="w-full py-2 rounded-lg bg-[#0B193C] text-white text-xs font-bold uppercase">Save Truck</button>
+      <Modal open={truckModal} onClose={() => setTruckModal(false)} title={editingTruck ? `Edit ${editingTruck.plate}` : 'Add New Truck'} dark={dark}>
+        <form onSubmit={handleSaveTruck} className="space-y-3">
+          <div><label className={fieldLabel}>Plate Number</label><input required value={tForm.plate} onChange={(e) => setTForm({ ...tForm, plate: e.target.value })} placeholder="CG13BC0148" className={`font-mono-num uppercase ${fieldInput}`} /></div>
+          <div><label className={fieldLabel}>Model</label><input required value={tForm.model} onChange={(e) => setTForm({ ...tForm, model: e.target.value })} placeholder="ASHOK LEYLAND" className={fieldInput} /></div>
+          <div><label className={fieldLabel}>Assigned Driver</label><input required value={tForm.driver} onChange={(e) => setTForm({ ...tForm, driver: e.target.value })} placeholder="Driver Name" className={fieldInput} /></div>
+          <div>
+            <label className={fieldLabel}>Status</label>
+            <select value={tForm.status} onChange={(e) => setTForm({ ...tForm, status: e.target.value })} className={`vt-select ${fieldInput}`}>
+              <option value="active">Active</option>
+              <option value="on-trip">On Trip</option>
+              <option value="maintenance">Maintenance</option>
+            </select>
+          </div>
+          <button type="submit" className="w-full py-3 rounded-xl bg-[#0B193C] text-white text-xs font-bold uppercase tracking-wider">{editingTruck ? 'Update Truck' : 'Save Truck'}</button>
         </form>
       </Modal>
 
       <Modal open={maintModal} onClose={() => setMaintModal(false)} title="Log Maintenance" dark={dark}>
-        <form onSubmit={handleSaveMaint} className="space-y-2.5">
-          <select value={mForm.plate} onChange={(e) => setMForm({ ...mForm, plate: e.target.value })} className={`w-full px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`}>{fleet.map((f) => <option key={f.id} value={f.plate}>{f.plate}</option>)}</select>
-          <input required value={mForm.type} onChange={(e) => setMForm({ ...mForm, type: e.target.value })} placeholder="Service / Issue" className={`w-full px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`} />
-          <div className="grid grid-cols-2 gap-2">
-            <input type="date" required value={mForm.date} onChange={(e) => setMForm({ ...mForm, date: e.target.value })} className={`px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`} />
-            <input type="number" required value={mForm.cost} onChange={(e) => setMForm({ ...mForm, cost: e.target.value })} placeholder="Cost (₹)" className={`px-2.5 py-1.5 text-xs font-mono-num rounded-lg border ${inputCls}`} />
+        <form onSubmit={handleSaveMaint} className="space-y-3">
+          <div><label className={fieldLabel}>Truck Plate</label><select value={mForm.plate} onChange={(e) => setMForm({ ...mForm, plate: e.target.value })} className={`vt-select ${fieldInput}`}>{fleet.map((f) => <option key={f.id} value={f.plate}>{f.plate}</option>)}</select></div>
+          <div><label className={fieldLabel}>Service / Issue</label><input required value={mForm.type} onChange={(e) => setMForm({ ...mForm, type: e.target.value })} placeholder="Service / Issue" className={fieldInput} /></div>
+          <div className="grid grid-cols-2 gap-3">
+            <div><label className={fieldLabel}>Date</label><input type="date" required value={mForm.date} onChange={(e) => setMForm({ ...mForm, date: e.target.value })} className={`vt-date ${fieldInput}`} /></div>
+            <div><label className={fieldLabel}>Cost (₹)</label><input type="number" required value={mForm.cost} onChange={(e) => setMForm({ ...mForm, cost: e.target.value })} placeholder="Cost (₹)" className={`font-mono-num ${fieldInput}`} /></div>
           </div>
-          <input value={mForm.notes} onChange={(e) => setMForm({ ...mForm, notes: e.target.value })} placeholder="Workshop notes" className={`w-full px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`} />
-          <button type="submit" className="w-full py-2 rounded-lg bg-[#D97706] text-white text-xs font-bold uppercase">Save &amp; Sync to Ledger</button>
+          <div><label className={fieldLabel}>Notes</label><input value={mForm.notes} onChange={(e) => setMForm({ ...mForm, notes: e.target.value })} placeholder="Workshop notes" className={fieldInput} /></div>
+          <button type="submit" className="w-full py-3 rounded-xl bg-[#D97706] text-white text-xs font-bold uppercase tracking-wider">Save &amp; Sync to Ledger</button>
         </form>
       </Modal>
 
       <Modal open={driverModal} onClose={() => setDriverModal(false)} title="Add Driver" dark={dark}>
-        <form onSubmit={(e) => { e.preventDefault(); setDrivers((p) => [{ id: 'D-' + Date.now(), ...dForm }, ...p]); setDriverModal(false); showToast('Driver added'); }} className="space-y-2.5">
-          <input required value={dForm.name} onChange={(e) => setDForm({ ...dForm, name: e.target.value })} placeholder="Driver Name" className={`w-full px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`} />
-          <input required value={dForm.phone} onChange={(e) => setDForm({ ...dForm, phone: e.target.value })} placeholder="Phone Number" className={`w-full px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`} />
-          <select value={dForm.plate} onChange={(e) => setDForm({ ...dForm, plate: e.target.value })} className={`w-full px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`}>{fleet.map((f) => <option key={f.id} value={f.plate}>{f.plate}</option>)}</select>
-          <button type="submit" className="w-full py-2 rounded-lg bg-[#0B193C] text-white text-xs font-bold uppercase">Save Driver</button>
+        <form onSubmit={(e) => { e.preventDefault(); setDrivers((p) => [{ id: 'D-' + Date.now(), ...dForm }, ...p]); setDriverModal(false); showToast('Driver added'); }} className="space-y-3">
+          <div><label className={fieldLabel}>Driver Name</label><input required value={dForm.name} onChange={(e) => setDForm({ ...dForm, name: e.target.value })} placeholder="Driver Name" className={fieldInput} /></div>
+          <div><label className={fieldLabel}>Phone Number</label><input required value={dForm.phone} onChange={(e) => setDForm({ ...dForm, phone: e.target.value })} placeholder="Phone Number" className={fieldInput} /></div>
+          <div><label className={fieldLabel}>Assigned Truck</label><select value={dForm.plate} onChange={(e) => setDForm({ ...dForm, plate: e.target.value })} className={`vt-select ${fieldInput}`}>{fleet.map((f) => <option key={f.id} value={f.plate}>{f.plate}</option>)}</select></div>
+          <button type="submit" className="w-full py-3 rounded-xl bg-[#0B193C] text-white text-xs font-bold uppercase tracking-wider">Save Driver</button>
         </form>
       </Modal>
 
       <Modal open={docModal} onClose={() => setDocModal(false)} title="Add Document" dark={dark}>
-        <form onSubmit={(e) => { e.preventDefault(); setDocs((p) => [{ id: 'DOC-' + Date.now(), ...docForm }, ...p]); setDocModal(false); showToast('Document saved'); }} className="space-y-2.5">
-          <select value={docForm.plate} onChange={(e) => setDocForm({ ...docForm, plate: e.target.value })} className={`w-full px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`}>{fleet.map((f) => <option key={f.id} value={f.plate}>{f.plate}</option>)}</select>
-          <input required value={docForm.type} onChange={(e) => setDocForm({ ...docForm, type: e.target.value })} placeholder="Type (Insurance / PUC / Permit)" className={`w-full px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`} />
-          <input required value={docForm.number} onChange={(e) => setDocForm({ ...docForm, number: e.target.value })} placeholder="Document Number" className={`w-full px-2.5 py-1.5 text-xs font-mono-num rounded-lg border ${inputCls}`} />
-          <input type="date" required value={docForm.expiry} onChange={(e) => setDocForm({ ...docForm, expiry: e.target.value })} className={`w-full px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`} />
-          <button type="submit" className="w-full py-2 rounded-lg bg-[#0B193C] text-white text-xs font-bold uppercase">Save Document</button>
+        <form onSubmit={(e) => { e.preventDefault(); setDocs((p) => [{ id: 'DOC-' + Date.now(), ...docForm }, ...p]); setDocModal(false); showToast('Document saved'); }} className="space-y-3">
+          <div><label className={fieldLabel}>Truck Plate</label><select value={docForm.plate} onChange={(e) => setDocForm({ ...docForm, plate: e.target.value })} className={`vt-select ${fieldInput}`}>{fleet.map((f) => <option key={f.id} value={f.plate}>{f.plate}</option>)}</select></div>
+          <div><label className={fieldLabel}>Document Type</label><input required value={docForm.type} onChange={(e) => setDocForm({ ...docForm, type: e.target.value })} placeholder="Insurance / PUC / Permit" className={fieldInput} /></div>
+          <div><label className={fieldLabel}>Document Number</label><input required value={docForm.number} onChange={(e) => setDocForm({ ...docForm, number: e.target.value })} placeholder="Document Number" className={`font-mono-num ${fieldInput}`} /></div>
+          <div><label className={fieldLabel}>Expiry Date</label><input type="date" required value={docForm.expiry} onChange={(e) => setDocForm({ ...docForm, expiry: e.target.value })} className={`vt-date ${fieldInput}`} /></div>
+          <button type="submit" className="w-full py-3 rounded-xl bg-[#0B193C] text-white text-xs font-bold uppercase tracking-wider">Save Document</button>
         </form>
       </Modal>
     </div>
@@ -3075,7 +2930,7 @@ function FleetView({ fleet, setFleet, drivers, setDrivers, docs, setDocs, maintL
 }
 
 // ============================================================================
-// 9. LIVE GPS TRACKING (EMBEDDED MAPS, GEOLOCATION WATCH & LIVE TIMERS)
+// 9. LIVE GPS TRACKING
 // ============================================================================
 function LiveGpsView({ fleet, trips, gpsData, setGpsData, dark, cardCls, headingText, mutedText, inputCls, showToast }) {
   const [selectedPlate, setSelectedPlate] = useState(fleet[0]?.plate || 'CG13BC0148');
@@ -3177,7 +3032,6 @@ function LiveGpsView({ fleet, trips, gpsData, setGpsData, dark, cardCls, heading
         </div>
       </div>
 
-      {/* Embedded Map */}
       <div className={`rounded-xl border border-t-[3px] border-t-[#0B193C] overflow-hidden ${cardCls}`}>
         <div className={`px-3.5 py-2 border-b flex items-center justify-between text-xs ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-[#F8FAFC] border-[#E2E8F0]'}`}>
           <span className="font-mono-num font-bold flex items-center gap-1.5"><MapPin className="w-3.5 h-3.5 text-[#059669]" /> {selectedPlate} ({Number(activeGps.lat).toFixed(4)}, {Number(activeGps.lng).toFixed(4)})</span>
@@ -3186,7 +3040,6 @@ function LiveGpsView({ fleet, trips, gpsData, setGpsData, dark, cardCls, heading
         <iframe title="Live GPS Map" src={embedSrc} className="w-full h-56 border-0 bg-slate-200" loading="lazy" />
       </div>
 
-      {/* Vehicle Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
         {fleet.map((v) => {
           const g = gpsData[v.plate] || { lat: 22.0797, lng: 82.1409, state: 'idle', moveSec: 0, idleSec: 0, logs: [] };
@@ -3271,9 +3124,9 @@ function LiveGpsView({ fleet, trips, gpsData, setGpsData, dark, cardCls, heading
 
       <Modal open={linkModal} onClose={() => setLinkModal(false)} title="Link GPS Tracker" dark={dark}>
         <form onSubmit={handleSaveLink} className="space-y-2.5">
-          <select value={linkPlate} onChange={(e) => setLinkPlate(e.target.value)} className={`w-full px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`}>{fleet.map((f) => <option key={f.id} value={f.plate}>{f.plate}</option>)}</select>
-          <input type="url" required value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)} placeholder="https://www.google.com/maps?q=22.3595,82.7501" className={`w-full px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`} />
-          <button type="submit" className="w-full py-2 rounded-lg bg-[#0B193C] text-white text-xs font-bold uppercase">Save &amp; Show on Map</button>
+          <select value={linkPlate} onChange={(e) => setLinkPlate(e.target.value)} className={`vt-select w-full px-3 py-2 text-xs rounded-xl border ${inputCls}`}>{fleet.map((f) => <option key={f.id} value={f.plate}>{f.plate}</option>)}</select>
+          <input type="url" required value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)} placeholder="https://www.google.com/maps?q=22.3595,82.7501" className={`w-full px-3 py-2 text-xs rounded-xl border ${inputCls}`} />
+          <button type="submit" className="w-full py-2.5 rounded-xl bg-[#0B193C] text-white text-xs font-bold uppercase">Save &amp; Show on Map</button>
         </form>
       </Modal>
     </div>
@@ -3281,90 +3134,267 @@ function LiveGpsView({ fleet, trips, gpsData, setGpsData, dark, cardCls, heading
 }
 
 // ============================================================================
-// 10. PROFILE SETTINGS & ADMIN MANAGE USERS MODAL
+// 10. DRIVER PAYMENTS SYSTEM
 // ============================================================================
-function ProfileSettingsModal({ open, onClose, initialTab, activeUser, users, setUsers, securityPin, setSecurityPin, isAdmin, dark, inputCls, showToast }) {
-  const [tab, setTab] = useState(initialTab || 'profile');
-  const [form, setForm] = useState({ ...activeUser, newPin: securityPin });
-  const [newUser, setNewUser] = useState({ name: '', email: '', phone: '', role: 'staff', designation: 'Field Munshi', password: 'staff' });
+function DriverPaymentsView({ drivers, trips, banks, setBanks, driverPayouts, setDriverPayouts, setLedger, isAdmin, dark, cardCls, headingText, mutedText, inputCls, askPin, showToast }) {
+  const [driverFilter, setDriverFilter] = useState('all');
+  const [typeFilter, setTypeFilter] = useState('all');
+  const [monthFilter, setMonthFilter] = useState('all');
+  const [search, setSearch] = useState('');
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingPayout, setEditingPayout] = useState(null);
+  const [slipPayout, setSlipPayout] = useState(null);
+  const [dedNote, setDedNote] = useState('');
+  const [dedAmt, setDedAmt] = useState('');
 
-  useEffect(() => {
-    if (open) {
-      setTab(initialTab || 'profile');
-      setForm({ ...activeUser, newPin: securityPin });
+  const months = useMemo(() => {
+    const set = new Set(driverPayouts.map((p) => p.month || getMonthKey(p.date)));
+    set.add(new Date().toISOString().slice(0, 7));
+    return Array.from(set).sort().reverse();
+  }, [driverPayouts]);
+
+  const getDriverAdvanceBalance = (driverId) => {
+    const list = driverPayouts.filter((p) => p.driverId === driverId && p.status === 'Paid');
+    const advances = list.filter((p) => p.type === 'Advance Paid').reduce((s, p) => s + (Number(p.netAmount) || 0), 0);
+    const recovered = list.reduce((s, p) => s + (Number(p.advanceRecovery) || 0), 0);
+    return Math.max(0, advances - recovered);
+  };
+
+  const [form, setForm] = useState({
+    driverId: drivers[0]?.id || '',
+    type: 'Monthly Salary',
+    date: new Date().toISOString().slice(0, 10),
+    time: formatTimeNow(),
+    month: new Date().toISOString().slice(0, 7),
+    tripId: '',
+    grossAmount: drivers[0]?.baseSalary || 18000,
+    advanceRecovery: 0,
+    deductions: [],
+    paidBy: 'Company',
+    bankId: banks[0]?.id || '',
+    status: 'Paid',
+    note: ''
+  });
+
+  const selectedDriverObj = useMemo(() => drivers.find((d) => d.id === form.driverId) || drivers[0], [drivers, form.driverId]);
+  const driverTrips = useMemo(() => trips.filter((t) => t.plate === selectedDriverObj?.plate), [trips, selectedDriverObj]);
+  const totalDeductions = (form.deductions || []).reduce((s, d) => s + (Number(d.amount) || 0), 0);
+  const netPayable = Math.max(0, (Number(form.grossAmount) || 0) - (Number(form.advanceRecovery) || 0) - totalDeductions);
+
+  const openNewPayout = (driver = null, presetType = 'Monthly Salary') => {
+    const d = driver || drivers[0];
+    setEditingPayout(null);
+    setDedNote('');
+    setDedAmt('');
+    setForm({
+      driverId: d?.id || '',
+      type: presetType,
+      date: new Date().toISOString().slice(0, 10),
+      time: formatTimeNow(),
+      month: monthFilter === 'all' ? new Date().toISOString().slice(0, 7) : monthFilter,
+      tripId: '',
+      grossAmount: presetType === 'Monthly Salary' ? (d?.baseSalary || 18000) : '',
+      advanceRecovery: 0,
+      deductions: [],
+      paidBy: 'Company',
+      bankId: banks[0]?.id || '',
+      status: 'Paid',
+      note: ''
+    });
+    setModalOpen(true);
+  };
+
+  const openEditPayout = (p) => {
+    setEditingPayout(p);
+    setDedNote('');
+    setDedAmt('');
+    setForm({ ...p, deductions: (p.deductions || []).map((x) => ({ ...x })) });
+    setModalOpen(true);
+  };
+
+  const handleDriverChange = (newDriverId) => {
+    const d = drivers.find((x) => x.id === newDriverId);
+    setForm((prev) => ({
+      ...prev,
+      driverId: newDriverId,
+      tripId: '',
+      grossAmount: prev.type === 'Monthly Salary' ? (d?.baseSalary || 18000) : prev.grossAmount
+    }));
+  };
+
+  const handleTypeChange = (newType) => {
+    const d = drivers.find((x) => x.id === form.driverId);
+    setForm((prev) => ({
+      ...prev,
+      type: newType,
+      grossAmount: newType === 'Monthly Salary' ? (d?.baseSalary || 18000) : prev.grossAmount
+    }));
+  };
+
+  const handleSavePayout = (e) => {
+    e.preventDefault();
+    const d = drivers.find((x) => x.id === form.driverId);
+    if (!d) return showToast('Add a driver in Fleet first', 'danger');
+
+    const record = {
+      ...form,
+      id: editingPayout ? editingPayout.id : 'DP-' + Date.now(),
+      driverName: d.name,
+      plate: d.plate,
+      grossAmount: Number(form.grossAmount) || 0,
+      advanceRecovery: Number(form.advanceRecovery) || 0,
+      netAmount: netPayable,
+      bankId: form.paidBy === 'Company' ? (form.bankId || banks[0]?.id || '') : ''
+    };
+
+    if (editingPayout && editingPayout.status === 'Paid' && editingPayout.paidBy === 'Company' && editingPayout.bankId) {
+      setBanks((prev) => prev.map((b) => (b.id === editingPayout.bankId ? { ...b, balance: b.balance + (Number(editingPayout.netAmount) || 0) } : b)));
     }
-  }, [open, initialTab, activeUser, securityPin]);
 
-  const handleSaveProfile = (e) => {
-    e.preventDefault();
-    const initials = (form.name || 'VT').trim().split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase();
-    setUsers((prev) => prev.map((u) => (u.id === activeUser.id ? { ...u, name: form.name, email: form.email, phone: form.phone, designation: form.designation, avatarInitials: initials } : u)));
-    if (isAdmin && /^\d{4}$/.test(form.newPin || '')) setSecurityPin(form.newPin);
-    showToast('Profile updated');
-    onClose();
+    if (editingPayout) {
+      setDriverPayouts((prev) => prev.map((x) => (x.id === editingPayout.id ? record : x)));
+    } else {
+      setDriverPayouts((prev) => [record, ...prev]);
+    }
+
+    if (record.status === 'Paid') {
+      const ledgerEntry = {
+        id: record.id,
+        date: record.date,
+        time: record.time || formatTimeNow(),
+        tripId: record.tripId || '',
+        vehicle: record.plate,
+        type: 'expense',
+        category: 'DRIVER',
+        desc: `${record.type} — ${record.driverName}${record.note ? ` (${record.note})` : ''}`,
+        amount: record.netAmount,
+        paidBy: record.paidBy,
+        bankId: record.bankId,
+        source: 'DriverPay'
+      };
+      setLedger((prev) => {
+        const exists = prev.some((l) => l.id === record.id);
+        return exists ? prev.map((l) => (l.id === record.id ? ledgerEntry : l)) : [ledgerEntry, ...prev];
+      });
+      if (record.paidBy === 'Company' && record.bankId) {
+        setBanks((prev) => prev.map((b) => (b.id === record.bankId ? { ...b, balance: b.balance - record.netAmount } : b)));
+      }
+    } else {
+      setLedger((prev) => prev.filter((l) => l.id !== record.id));
+    }
+
+    setModalOpen(false);
+    showToast(editingPayout ? 'Driver payout updated & synced' : 'Driver payout saved & synced');
   };
 
-  const handleAddUser = (e) => {
-    e.preventDefault();
-    if (!newUser.name.trim() || !newUser.email.trim()) return;
-    const initials = newUser.name.trim().split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase();
-    setUsers((prev) => [...prev, { ...newUser, id: 'U-' + Date.now(), avatarInitials: initials, active: true }]);
-    setNewUser({ name: '', email: '', phone: '', role: 'staff', designation: 'Field Munshi', password: 'staff' });
-    showToast(`Added ${newUser.role.toUpperCase()} account`);
+  const handleDeletePayout = (p) => {
+    askPin('Delete Driver Payout?', `Delete ${p.type} (${inr(p.netAmount)}) for ${p.driverName}?`, () => {
+      if (p.status === 'Paid' && p.paidBy === 'Company' && p.bankId) {
+        setBanks((prev) => prev.map((b) => (b.id === p.bankId ? { ...b, balance: b.balance + (Number(p.netAmount) || 0) } : b)));
+      }
+      setDriverPayouts((prev) => prev.filter((x) => x.id !== p.id));
+      setLedger((prev) => prev.filter((l) => l.id !== p.id));
+      showToast('Driver payout deleted & reversed', 'danger');
+    });
   };
+
+  const filtered = useMemo(() => driverPayouts.filter((p) => {
+    if (monthFilter !== 'all' && (p.month || getMonthKey(p.date)) !== monthFilter) return false;
+    if (driverFilter !== 'all' && p.driverId !== driverFilter) return false;
+    if (typeFilter !== 'all' && p.type !== typeFilter) return false;
+    const q = search.trim().toLowerCase();
+    return !q || `${p.driverName} ${p.plate} ${p.type} ${p.tripId} ${p.note} ${p.paidBy}`.toLowerCase().includes(q);
+  }), [driverPayouts, monthFilter, driverFilter, typeFilter, search]);
+
+  const kpis = useMemo(() => {
+    const paidList = filtered.filter((p) => p.status === 'Paid');
+    const totalPaid = paidList.reduce((s, p) => s + (Number(p.netAmount) || 0), 0);
+    const totalAdvancesOut = drivers.reduce((s, d) => s + getDriverAdvanceBalance(d.id), 0);
+    const salaries = paidList.filter((p) => p.type === 'Monthly Salary').reduce((s, p) => s + (Number(p.netAmount) || 0), 0);
+    const tripPay = paidList.filter((p) => p.type === 'Trip Payment').reduce((s, p) => s + (Number(p.netAmount) || 0), 0);
+    return { totalPaid, totalAdvancesOut, salaries, tripPay };
+  }, [filtered, drivers, driverPayouts]);
 
   return (
-    <Modal open={open} onClose={onClose} title="Profile & Access Control" subtitle={`${activeUser.name} • ${activeUser.role.toUpperCase()}`} dark={dark} maxWidth="max-w-lg">
-      <div className="space-y-3.5">
-        <div className={`grid ${isAdmin ? 'grid-cols-2' : 'grid-cols-1'} gap-1 p-1 rounded-lg border ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-slate-100 border-[#E2E8F0]'}`}>
-          <button onClick={() => setTab('profile')} className={`py-1.5 rounded-md text-xs font-bold uppercase ${tab === 'profile' ? 'bg-[#0B193C] text-white' : 'text-slate-500'}`}>My Profile</button>
-          {isAdmin && <button onClick={() => setTab('users')} className={`py-1.5 rounded-md text-xs font-bold uppercase ${tab === 'users' ? 'bg-[#0B193C] text-white' : 'text-slate-500'}`}>Manage Users ({users.length})</button>}
+    <div className="space-y-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 className={`font-display text-lg font-extrabold tracking-tight ${headingText}`}>Driver Payments</h1>
+          <p className={`text-[11px] ${mutedText}`}>Monthly salaries, trip bhatta, advances &amp; itemized deductions — synced with Ledger</p>
         </div>
-
-        {tab === 'profile' ? (
-          <form onSubmit={handleSaveProfile} className="space-y-2.5">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <div><label className="text-[10px] font-bold uppercase text-slate-400">Full Name</label><input required value={form.name || ''} onChange={(e) => setForm({ ...form, name: e.target.value })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border ${inputCls}`} /></div>
-              <div><label className="text-[10px] font-bold uppercase text-slate-400">Email</label><input type="email" required value={form.email || ''} onChange={(e) => setForm({ ...form, email: e.target.value })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border ${inputCls}`} /></div>
-              <div><label className="text-[10px] font-bold uppercase text-slate-400">Phone</label><input value={form.phone || ''} onChange={(e) => setForm({ ...form, phone: e.target.value })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-mono-num font-semibold rounded-lg border ${inputCls}`} /></div>
-              <div><label className="text-[10px] font-bold uppercase text-slate-400">Designation</label><input value={form.designation || ''} onChange={(e) => setForm({ ...form, designation: e.target.value })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border ${inputCls}`} /></div>
-              {isAdmin && (
-                <div className="sm:col-span-2">
-                  <label className="text-[10px] font-bold uppercase text-[#059669]">Admin Delete PIN (4 digits)</label>
-                  <input maxLength={4} value={form.newPin || ''} onChange={(e) => setForm({ ...form, newPin: e.target.value.replace(/\D/g, '').slice(0, 4) })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-mono-num font-bold tracking-widest rounded-lg border ${inputCls}`} />
-                </div>
-              )}
-            </div>
-            <button type="submit" className="w-full py-2 rounded-lg bg-[#0B193C] text-white text-xs font-bold uppercase">Save Profile Changes</button>
-          </form>
-        ) : (
-          <div className="space-y-3">
-            <div className="space-y-1.5 max-h-48 overflow-y-auto vt-scroll">
-              {users.map((u) => (
-                <div key={u.id} className={`p-2.5 rounded-lg border flex items-center justify-between gap-2 ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-slate-50 border-[#E2E8F0]'}`}>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2"><span className="text-xs font-bold truncate">{u.name}</span><span className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${u.role === 'admin' ? 'bg-emerald-500/15 text-[#059669]' : 'bg-amber-500/15 text-[#D97706]'}`}>{u.role}</span></div>
-                    <div className="text-[11px] text-slate-400 truncate">{u.email}</div>
-                  </div>
-                  {u.id !== activeUser.id && (
-                    <button onClick={() => { setUsers((p) => p.filter((x) => x.id !== u.id)); showToast(`Removed ${u.name}`, 'danger'); }} className="p-1.5 rounded-lg text-[#E11D48] hover:bg-rose-500/10"><Trash2 className="w-3.5 h-3.5" /></button>
-                  )}
-                </div>
-              ))}
-            </div>
-            <form onSubmit={handleAddUser} className="pt-2.5 border-t border-slate-500/15 space-y-2">
-              <div className="text-[10px] font-bold uppercase text-slate-400">Add New Account</div>
-              <div className="grid grid-cols-2 gap-2">
-                <input required value={newUser.name} onChange={(e) => setNewUser({ ...newUser, name: e.target.value })} placeholder="Full Name" className={`px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`} />
-                <input type="email" required value={newUser.email} onChange={(e) => setNewUser({ ...newUser, email: e.target.value })} placeholder="Email" className={`px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`} />
-                <input value={newUser.phone} onChange={(e) => setNewUser({ ...newUser, phone: e.target.value })} placeholder="Phone" className={`px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`} />
-                <select value={newUser.role} onChange={(e) => setNewUser({ ...newUser, role: e.target.value })} className={`px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`}><option value="staff">Staff / Munshi</option><option value="admin">Admin</option></select>
-              </div>
-              <button type="submit" className="w-full py-2 rounded-lg bg-[#059669] text-white text-xs font-bold uppercase">+ Add User Account</button>
-            </form>
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            onClick={() => {
+              downloadCSV('veltrix-driver-payouts.csv', ['Date', 'Time', 'Driver', 'Plate', 'Type', 'Month', 'TripID', 'Gross', 'AdvanceRecovery', 'NetPaid', 'PaidBy', 'Status'], filtered.map((p) => [p.date, p.time || '', p.driverName, p.plate, p.type, p.month, p.tripId, p.grossAmount, p.advanceRecovery, p.netAmount, p.paidBy, p.status]));
+              showToast('Driver Payouts CSV exported');
+            }}
+            className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1 ${cardCls}`}
+          >
+            <Download className="w-3.5 h-3.5" /> CSV
+          </button>
+          <button onClick={() => openNewPayout(null, 'Monthly Salary')} className="px-3 py-1.5 rounded-lg bg-[#0B193C] text-white text-xs font-semibold flex items-center gap-1">
+            <Plus className="w-3.5 h-3.5" /> New Driver Payout
+          </button>
+        </div>
       </div>
-    </Modal>
-  );
-}
+
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
+        <div className={`rounded-xl border p-3 ${cardCls}`}><div className="text-[10px] font-bold uppercase text-slate-400">Total Paid</div><div className="font-display font-mono-num text-lg font-extrabold text-[#059669] mt-0.5">{inr(kpis.totalPaid)}</div></div>
+        <div className={`rounded-xl border border-l-[3px] border-l-[#D97706] p-3 ${cardCls}`}><div className="text-[10px] font-bold uppercase text-[#D97706]">Advances Outstanding</div><div className="font-display font-mono-num text-lg font-extrabold text-[#D97706] mt-0.5">{inr(kpis.totalAdvancesOut)}</div></div>
+        <div className={`rounded-xl border p-3 ${cardCls}`}><div className="text-[10px] font-bold uppercase text-slate-400">Monthly Salaries</div><div className={`font-display font-mono-num text-lg font-extrabold mt-0.5 ${headingText}`}>{inr(kpis.salaries)}</div></div>
+        <div className={`rounded-xl border p-3 ${cardCls}`}><div className="text-[10px] font-bold uppercase text-slate-400">Trip Payments / Bhatta</div><div className="font-display font-mono-num text-lg font-extrabold text-blue-500 mt-0.5">{inr(kpis.tripPay)}</div></div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+        {drivers.map((d) => {
+          const advBal = getDriverAdvanceBalance(d.id);
+          const tripCount = trips.filter((t) => t.plate === d.plate && (monthFilter === 'all' || getMonthKey(t.date) === monthFilter)).length;
+          return (
+            <div key={d.id} className={`rounded-xl border border-t-[3px] border-t-[#0B193C] p-3 space-y-2 ${cardCls}`}>
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="text-xs font-bold">{d.name}</div>
+                  <div className="text-[10px] font-mono-num text-slate-400">{d.plate} &bull; {tripCount} trips</div>
+                </div>
+                <span className="text-[10px] font-mono-num font-bold text-slate-500">{inr(d.baseSalary || 17500)}/mo</span>
+              </div>
+              <div className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg border text-[11px] ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-[#F8FAFC] border-[#E2E8F0]'}`}>
+                <span className="text-slate-400 font-semibold">Adv. Balance</span>
+                <span className={`font-mono-num font-bold ${advBal > 0 ? 'text-[#D97706]' : 'text-[#059669]'}`}>{inr(advBal)}</span>
+              </div>
+              <button onClick={() => openNewPayout(d, 'Advance Paid')} className="w-full py-1.5 rounded-lg border border-[#059669]/40 text-[#059669] hover:bg-emerald-500/10 text-[10px] font-bold uppercase">
+                + Pay / Advance
+              </button>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className={`flex items-center border rounded-xl px-2.5 h-8 flex-1 min-w-[160px] ${inputCls}`}>
+          <Search className="w-3.5 h-3.5 text-slate-400 mr-2" />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search driver, plate, trip, note..." className="w-full bg-transparent text-xs focus:outline-none" />
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <select value={driverFilter} onChange={(e) => setDriverFilter(e.target.value)} className={`vt-select h-8 px-2 rounded-xl border text-xs font-semibold ${inputCls}`}>
+            <option value="all">All Drivers</option>
+            {drivers.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+          </select>
+          <select value={monthFilter} onChange={(e) => setMonthFilter(e.target.value)} className={`vt-select h-8 px-2 rounded-xl border text-xs font-semibold ${inputCls}`}>
+            <option value="all">All Months</option>
+            {months.map((m) => <option key={m} value={m}>{getMonthLabel(m)}</option>)}
+          </select>
+          <div className={`inline-flex p-0.5 rounded-lg border ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-slate-100 border-[#E2E8F0]'}`}>
+            {['all', 'Monthly Salary', 'Trip Payment', 'Advance Paid'].map((t) => (
+              <button key={t} onClick={() => setTypeFilter(t)} className={`px-2 py-1 rounded-md text-[10px] font-bold uppercase ${typeFilter === t ? 'bg-[#0B193C] text-white' : 'text-slate-500'}`}>
+                {t === 'all' ? 'All' : t.split(' ')[0]}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className={`rounded-xl border overflow-hidden ${cardCls}`}>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left min-w-[780px] text-xs">
+            <thead className={`text-[10px] font-bold uppercase border-b ${dark ? 'bg-[#070D19] border-[#1E293B] text-slate-400' :
