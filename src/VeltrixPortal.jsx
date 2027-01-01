@@ -3445,3 +3445,141 @@ function DriverPaymentsView({ drivers, trips, banks, setBanks, driverPayouts, se
     </div>
   );
 }
+// ... existing code ...
+      {/* Payout History Table */}
+      <div className={`rounded-xl border overflow-hidden ${cardCls}`}>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left min-w-[780px] text-xs">
+            <thead className={`text-[10px] font-bold uppercase border-b ${dark ? 'bg-[#070D19] border-[#1E293B] text-slate-400' : 'bg-[#F8FAFC] border-[#E2E8F0] text-slate-500'}`}>
+              <tr><th className="p-2">Date &amp; Time</th><th className="p-2">Driver &amp; Truck</th><th className="p-2">Type</th><th className="p-2">Trip / Month</th><th className="p-2 text-right">Gross</th><th className="p-2 text-right">Rec. &amp; Ded.</th><th className="p-2 text-right">Net Paid</th><th className="p-2">Paid By</th><th className="p-2 text-center">Actions</th></tr>
+            </thead>
+            <tbody className="divide-y divide-slate-500/15">
+              {filtered.map((p) => {
+                const dedSum = (p.deductions || []).reduce((s, x) => s + (Number(x.amount) || 0), 0);
+                const totalCut = (Number(p.advanceRecovery) || 0) + dedSum;
+                return (
+                  <tr key={p.id} className={dark ? 'hover:bg-slate-900' : 'hover:bg-slate-50/70'}>
+                    <td className="p-2 font-mono-num text-slate-500 whitespace-nowrap">
+                      <div className="font-semibold">{formatDateShort(p.date)}</div>
+                      <div className="text-[10px] text-slate-400">{p.time || '—'}</div>
+                    </td>
+                    <td className="p-2"><div className="font-bold">{p.driverName}</div><div className="text-[10px] font-mono-num text-slate-400">{p.plate}</div></td>
+                    <td className="p-2">
+                      <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${
+                        p.type === 'Monthly Salary' ? 'bg-emerald-500/15 text-[#059669]' :
+                        p.type === 'Advance Paid' ? 'bg-amber-500/15 text-[#D97706]' :
+                        'bg-blue-500/15 text-blue-500'
+                      }`}>{p.type}</span>
+                    </td>
+                    <td className="p-2 font-mono-num text-[11px]">{p.tripId || getMonthLabel(p.month || getMonthKey(p.date))}</td>
+                    <td className="p-2 text-right font-mono-num">{inr(p.grossAmount)}</td>
+                    <td className="p-2 text-right font-mono-num text-[#E11D48]">{totalCut > 0 ? `-${inr(totalCut)}` : '—'}</td>
+                    <td className="p-2 text-right font-mono-num font-bold text-[#059669]">
+                      {inr(p.netAmount)}
+                      {p.status === 'Pending' && <span className="block text-[9px] uppercase text-[#D97706]">Pending</span>}
+                    </td>
+                    <td className="p-2 text-[11px] font-semibold">{p.paidBy}</td>
+                    <td className="p-2 text-center">
+                      <div className="inline-flex items-center gap-1">
+                        <button onClick={() => setSlipPayout(p)} title="Print Slip" className="p-1 text-slate-400 hover:text-[#0B193C]"><Printer className="w-3.5 h-3.5" /></button>
+                        <button onClick={() => openEditPayout(p)} title="Edit" className="p-1 text-slate-400 hover:text-[#0B193C]"><Pencil className="w-3.5 h-3.5" /></button>
+                        {isAdmin && <button onClick={() => handleDeletePayout(p)} title="Delete" className="p-1 text-slate-400 hover:text-[#E11D48]"><Trash2 className="w-3.5 h-3.5" /></button>}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+
+// ============================================================================
+// 10. PROFILE SETTINGS & ADMIN MANAGE USERS MODAL
+// ============================================================================
+function ProfileSettingsModal({ open, onClose, initialTab, activeUser, users, setUsers, securityPin, setSecurityPin, isAdmin, dark, inputCls, showToast }) {
+  const [tab, setTab] = useState(initialTab || 'profile');
+  const [form, setForm] = useState({ ...activeUser, newPin: securityPin });
+  const [newUser, setNewUser] = useState({ name: '', email: '', phone: '', role: 'staff', designation: 'Field Munshi', password: 'staff' });
+
+  useEffect(() => {
+    if (open) {
+      setTab(initialTab || 'profile');
+      setForm({ ...activeUser, newPin: securityPin });
+    }
+  }, [open, initialTab, activeUser, securityPin]);
+
+  const handleSaveProfile = (e) => {
+    e.preventDefault();
+    const initials = (form.name || 'VT').trim().split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+    setUsers((prev) => prev.map((u) => (u.id === activeUser.id ? { ...u, name: form.name, email: form.email, phone: form.phone, designation: form.designation, avatarInitials: initials } : u)));
+    if (isAdmin && /^\d{4}$/.test(form.newPin || '')) setSecurityPin(form.newPin);
+    showToast('Profile updated');
+    onClose();
+  };
+
+  const handleAddUser = (e) => {
+    e.preventDefault();
+    if (!newUser.name.trim() || !newUser.email.trim()) return;
+    const initials = newUser.name.trim().split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+    setUsers((prev) => [...prev, { ...newUser, id: 'U-' + Date.now(), avatarInitials: initials, active: true }]);
+    setNewUser({ name: '', email: '', phone: '', role: 'staff', designation: 'Field Munshi', password: 'staff' });
+    showToast(`Added ${newUser.role.toUpperCase()} account`);
+  };
+
+  return (
+    <Modal open={open} onClose={onClose} title="Profile & Access Control" subtitle={`${activeUser.name} • ${activeUser.role.toUpperCase()}`} dark={dark} maxWidth="max-w-lg">
+      <div className="space-y-3.5">
+        <div className={`grid ${isAdmin ? 'grid-cols-2' : 'grid-cols-1'} gap-1 p-1 rounded-lg border ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-slate-100 border-[#E2E8F0]'}`}>
+          <button onClick={() => setTab('profile')} className={`py-1.5 rounded-md text-xs font-bold uppercase ${tab === 'profile' ? 'bg-[#0B193C] text-white' : 'text-slate-500'}`}>My Profile</button>
+          {isAdmin && <button onClick={() => setTab('users')} className={`py-1.5 rounded-md text-xs font-bold uppercase ${tab === 'users' ? 'bg-[#0B193C] text-white' : 'text-slate-500'}`}>Manage Users ({users.length})</button>}
+        </div>
+
+        {tab === 'profile' ? (
+          <form onSubmit={handleSaveProfile} className="space-y-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div><label className="text-[10px] font-bold uppercase text-slate-400">Full Name</label><input required value={form.name || ''} onChange={(e) => setForm({ ...form, name: e.target.value })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border ${inputCls}`} /></div>
+              <div><label className="text-[10px] font-bold uppercase text-slate-400">Email</label><input type="email" required value={form.email || ''} onChange={(e) => setForm({ ...form, email: e.target.value })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border ${inputCls}`} /></div>
+              <div><label className="text-[10px] font-bold uppercase text-slate-400">Phone</label><input value={form.phone || ''} onChange={(e) => setForm({ ...form, phone: e.target.value })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-mono-num font-semibold rounded-lg border ${inputCls}`} /></div>
+              <div><label className="text-[10px] font-bold uppercase text-slate-400">Designation</label><input value={form.designation || ''} onChange={(e) => setForm({ ...form, designation: e.target.value })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border ${inputCls}`} /></div>
+              {isAdmin && (
+                <div className="sm:col-span-2">
+                  <label className="text-[10px] font-bold uppercase text-[#059669]">Admin Delete PIN (4 digits)</label>
+                  <input maxLength={4} value={form.newPin || ''} onChange={(e) => setForm({ ...form, newPin: e.target.value.replace(/\D/g, '').slice(0, 4) })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-mono-num font-bold tracking-widest rounded-lg border ${inputCls}`} />
+                </div>
+              )}
+            </div>
+            <button type="submit" className="w-full py-2 rounded-lg bg-[#0B193C] text-white text-xs font-bold uppercase">Save Profile Changes</button>
+          </form>
+        ) : (
+          <div className="space-y-3">
+            <div className="space-y-1.5 max-h-48 overflow-y-auto vt-scroll">
+              {users.map((u) => (
+                <div key={u.id} className={`p-2.5 rounded-lg border flex items-center justify-between gap-2 ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-slate-50 border-[#E2E8F0]'}`}>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2"><span className="text-xs font-bold truncate">{u.name}</span><span className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${u.role === 'admin' ? 'bg-emerald-500/15 text-[#059669]' : 'bg-amber-500/15 text-[#D97706]'}`}>{u.role}</span></div>
+                    <div className="text-[11px] text-slate-400 truncate">{u.email}</div>
+                  </div>
+                  {u.id !== activeUser.id && (
+                    <button onClick={() => { setUsers((p) => p.filter((x) => x.id !== u.id)); showToast(`Removed ${u.name}`, 'danger'); }} className="p-1.5 rounded-lg text-[#E11D48] hover:bg-rose-500/10"><Trash2 className="w-3.5 h-3.5" /></button>
+                  )}
+                </div>
+              ))}
+            </div>
+            <form onSubmit={handleAddUser} className="pt-2.5 border-t border-slate-500/15 space-y-2">
+              <div className="text-[10px] font-bold uppercase text-slate-400">Add New Account</div>
+              <div className="grid grid-cols-2 gap-2">
+                <input required value={newUser.name} onChange={(e) => setNewUser({ ...newUser, name: e.target.value })} placeholder="Full Name" className={`px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`} />
+                <input type="email" required value={newUser.email} onChange={(e) => setNewUser({ ...newUser, email: e.target.value })} placeholder="Email" className={`px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`} />
+                <input value={newUser.phone} onChange={(e) => setNewUser({ ...newUser, phone: e.target.value })} placeholder="Phone" className={`px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`} />
+                <select value={newUser.role} onChange={(e) => setNewUser({ ...newUser, role: e.target.value })} className={`px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`}><option value="staff">Staff / Munshi</option><option value="admin">Admin</option></select>
+              </div>
+              <button type="submit" className="w-full py-2 rounded-lg bg-[#059669] text-white text-xs font-bold uppercase">+ Add User Account</button>
+            </form>
+          </div>
+        )}
+      </div>
+    </Modal>
+  );
+}
