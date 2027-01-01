@@ -207,14 +207,19 @@ const Modal = ({ open, onClose, title, subtitle, maxWidth = 'max-w-lg', dark, ch
   if (!open) return null;
   const node = (
     <div
-      className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center bg-[#060E24]/65 backdrop-blur-sm p-0 sm:p-4"
+      className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center bg-[#060E24]/70 backdrop-blur-md p-0 sm:p-4"
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div className={`vt-modal-enter w-full ${maxWidth} rounded-t-3xl sm:rounded-2xl border max-h-[92vh] flex flex-col overflow-hidden ${
-        dark ? 'bg-[#0F172A] border-[#1E293B] text-slate-100 shadow-2xl' : 'bg-white border-[#E2E8F0] text-slate-900 shadow-2xl'
+      <div className={`vt-modal-enter w-full ${maxWidth} rounded-t-[28px] sm:rounded-2xl border max-h-[92vh] flex flex-col overflow-hidden ring-1 ring-white/10 ${
+        dark
+          ? 'bg-[#0F172A] border-[#1E293B] text-slate-100 shadow-[0_24px_60px_rgba(0,0,0,0.65)]'
+          : 'bg-white border-slate-200/80 text-slate-900 shadow-[0_24px_60px_rgba(6,14,36,0.28)]'
       }`}>
-        <div className={`flex items-start justify-between gap-3 px-5 py-4 border-b ${
-          dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-white border-slate-100'
+        <div className="sm:hidden flex justify-center pt-2.5 pb-0.5">
+          <span className={`w-10 h-1 rounded-full ${dark ? 'bg-slate-700' : 'bg-slate-300'}`} />
+        </div>
+        <div className={`flex items-start justify-between gap-3 px-5 py-3.5 border-b ${
+          dark ? 'bg-[#070D19]/80 border-[#1E293B]' : 'bg-slate-50/70 border-slate-100'
         }`}>
           <div>
             <h3 className={`font-display text-base font-extrabold tracking-tight ${dark ? 'text-white' : 'text-[#0B193C]'}`}>{title}</h3>
@@ -224,7 +229,7 @@ const Modal = ({ open, onClose, title, subtitle, maxWidth = 'max-w-lg', dark, ch
             type="button"
             onClick={onClose}
             className={`p-1.5 rounded-xl transition-colors ${
-              dark ? 'text-slate-400 hover:text-white hover:bg-slate-800' : 'text-slate-500 hover:text-[#0B193C] hover:bg-slate-100'
+              dark ? 'text-slate-400 hover:text-white hover:bg-slate-800' : 'text-slate-500 hover:text-[#0B193C] hover:bg-slate-200/70'
             }`}
           >
             <X className="w-5 h-5" />
