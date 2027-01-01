@@ -242,79 +242,134 @@ const Modal = ({ open, onClose, title, subtitle, maxWidth = 'max-w-lg', dark, ch
   return typeof document !== 'undefined' ? createPortal(node, document.body) : node;
 };
 
-const PinModal = ({ open, title, message, expectedPin, dark, onClose, onConfirm }) => {
-  const [pin, setPin] = useState(['', '', '', '']);
-  const [error, setError] = useState('');
-  const refs = [useRef(), useRef(), useRef(), useRef()];
+
+const DatePickerField = ({ value, onChange, dark, inputCls }) => {
+  const [open, setOpen] = useState(false);
+  const initialDate = useMemo(() => {
+    const parsed = value ? new Date(`${value}T00:00:00`) : new Date();
+    return Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+  }, [value]);
+
+  const [viewYear, setViewYear] = useState(initialDate.getFullYear());
+  const [viewMonth, setViewMonth] = useState(initialDate.getMonth());
 
   useEffect(() => {
-    if (open) {
-      setPin(['', '', '', '']);
-      setError('');
-      setTimeout(() => refs[0].current?.focus(), 60);
-    }
-  }, [open]);
+    if (!open) return;
+    setViewYear(initialDate.getFullYear());
+    setViewMonth(initialDate.getMonth());
+  }, [open, initialDate]);
 
-  if (!open) return null;
+  const monthLabel = new Date(viewYear, viewMonth, 1).toLocaleString('en-IN', {
+    month: 'long',
+    year: 'numeric'
+  });
 
-  const handleChange = (idx, val) => {
-    const d = val.replace(/\D/g, '').slice(-1);
-    const next = [...pin];
-    next[idx] = d;
-    setPin(next);
-    setError('');
-    if (d && idx < 3) refs[idx + 1].current?.focus();
+  const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+  const firstDayOffset = new Date(viewYear, viewMonth, 1).getDay();
+
+  const selectIso = (iso) => {
+    onChange(iso);
+    setOpen(false);
   };
 
-  const handleKeyDown = (idx, e) => {
-    if (e.key === 'Backspace' && !pin[idx] && idx > 0) refs[idx - 1].current?.focus();
-    if (e.key === 'Enter') handleVerify();
-  };
+  const todayIso = new Date().toISOString().slice(0, 10);
 
-  const handleVerify = () => {
-    const code = pin.join('');
-    if (code.length < 4) return setError('Enter all 4 digits.');
-    if (code !== (expectedPin || DEFAULT_PIN)) {
-      setError(`Incorrect PIN (Use ${expectedPin || DEFAULT_PIN})`);
-      setPin(['', '', '', '']);
-      refs[0].current?.focus();
-      return;
-    }
-    onConfirm();
-  };
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className={`w-full px-3 py-2.5 text-sm font-mono-num font-semibold rounded-xl border flex items-center justify-between transition focus:outline-none focus:ring-2 focus:ring-[#059669]/30 ${inputCls}`}
+      >
+        <span>{value ? formatDateShort(value) : 'Select date'}</span>
+        <ChevronDown className={`w-4 h-4 text-[#059669] transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
 
-  const node = (
-    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-[#060E24]/70 backdrop-blur-sm p-4">
-      <div className={`vt-modal-enter w-full max-w-xs rounded-2xl border border-t-4 border-t-[#E11D48] p-6 text-center shadow-2xl ${
-        dark ? 'bg-[#0F172A] border-[#1E293B] text-white' : 'bg-white border-[#E2E8F0] text-slate-900'
-      }`}>
-        <div className={`w-11 h-11 mx-auto rounded-xl flex items-center justify-center mb-3 ${
-          dark ? 'bg-rose-950/60 text-rose-400' : 'bg-rose-50 text-[#E11D48]'
-        }`}>
-          <Lock className="w-5 h-5" />
+      {open && (
+        <div
+          className={`mt-1.5 rounded-2xl border p-3 shadow-2xl z-50 ${
+            dark ? 'bg-[#070D19] border-[#1E293B] text-slate-100' : 'bg-white border-slate-200 text-[#0B193C]'
+          }`}
+        >
+          <div className="flex items-center justify-between mb-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                const d = new Date(viewYear, viewMonth - 1, 1);
+                setViewYear(d.getFullYear());
+                setViewMonth(d.getMonth());
+              }}
+              className={`px-2 py-1 rounded-lg text-xs font-bold border ${dark ? 'border-slate-800 hover:bg-slate-800' : 'border-slate-200 hover:bg-slate-100'}`}
+            >
+              Prev
+            </button>
+            <span className="font-display text-xs font-extrabold">{monthLabel}</span>
+            <button
+              type="button"
+              onClick={() => {
+                const d = new Date(viewYear, viewMonth + 1, 1);
+                setViewYear(d.getFullYear());
+                setViewMonth(d.getMonth());
+              }}
+              className={`px-2 py-1 rounded-lg text-xs font-bold border ${dark ? 'border-slate-800 hover:bg-slate-800' : 'border-slate-200 hover:bg-slate-100'}`}
+            >
+              Next
+            </button>
+          </div>
+
+          <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-bold text-slate-400 mb-1">
+            {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d, i) => (
+              <div key={i}>{d}</div>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-7 gap-1 text-center text-xs">
+            {Array.from({ length: firstDayOffset }).map((_, i) => (
+              <div key={`empty-${i}`} />
+            ))}
+            {Array.from({ length: daysInMonth }).map((_, idx) => {
+              const day = idx + 1;
+              const iso = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+              const selected = value === iso;
+              return (
+                <button
+                  key={iso}
+                  type="button"
+                  onClick={() => selectIso(iso)}
+                  className={`h-8 rounded-lg font-mono-num font-semibold transition ${
+                    selected
+                      ? 'bg-[#059669] text-white font-extrabold'
+                      : dark
+                      ? 'hover:bg-slate-800 text-slate-200'
+                      : 'hover:bg-slate-100 text-[#0B193C]'
+                  }`}
+                >
+                  {day}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="mt-2.5 pt-2 border-t border-slate-500/15 flex items-center justify-between text-[11px]">
+            <button
+              type="button"
+              onClick={() => selectIso(todayIso)}
+              className="font-bold text-[#059669] hover:underline"
+            >
+              Today
+            </button>
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              className="font-semibold text-slate-400 hover:text-slate-200"
+            >
+              Close
+            </button>
+          </div>
         </div>
-        <h3 className="font-display text-sm font-bold">{title || 'Security Verification'}</h3>
-        <p className="text-xs text-slate-500 mt-1 mb-4">{message || `Enter 4-digit PIN (${expectedPin || DEFAULT_PIN}) to confirm.`}</p>
-        <div className="flex justify-center gap-2 mb-2">
-          {pin.map((d, idx) => (
-            <input
-              key={idx} ref={refs[idx]} type="password" inputMode="numeric" maxLength={1}
-              value={d} onChange={(e) => handleChange(idx, e.target.value)} onKeyDown={(e) => handleKeyDown(idx, e)}
-              className={`w-11 h-11 text-center text-lg font-bold rounded-xl border focus:outline-none font-mono-num ${
-                dark ? 'bg-slate-900 border-slate-700 text-white focus:border-emerald-500' : 'bg-[#F8FAFC] border-slate-300 text-[#0B193C] focus:border-[#0B193C]'
-              }`}
-            />
-          ))}
-        </div>
-        <div className="h-4 text-[11px] font-semibold text-[#E11D48] mb-3">{error}</div>
-        <div className="grid grid-cols-2 gap-2">
-          <button onClick={onClose} className={`py-2.5 rounded-xl text-xs font-semibold border ${dark ? 'bg-slate-800 border-slate-700 text-slate-200' : 'bg-white border-[#E2E8F0] text-[#0B193C]'}`}>Cancel</button>
-          <button onClick={handleVerify} className="py-2.5 rounded-xl text-xs font-semibold bg-[#E11D48] text-white hover:bg-rose-700">Verify</button>
-        </div>
-      </div>
+      )}
     </div>
   );
-  return typeof document !== 'undefined' ? createPortal(node, document.body) : node;
 };
 
 // ============================================================================
@@ -1777,7 +1832,7 @@ function TripsView({ trips, setTrips, setLedger, banks, setBanks, isAdmin, dark,
             <div>
               <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">DISPATCH DATE</label>
               <input
-                type="date"
+                DatePickerField
                 required
                 value={form.date}
                 onChange={(e) => setForm({ ...form, date: e.target.value })}
@@ -2240,7 +2295,7 @@ function ExpensesView({ banks, setBanks, ledger, setLedger, trips, setTrips, isA
             </div>
             <div>
               <label className={fieldLabel}>Date</label>
-              <input type="date" required value={smsForm.date} onChange={(e) => setSmsForm({ ...smsForm, date: e.target.value })} className={`vt-date ${fieldInput}`} />
+              <input DatePickerField required value={smsForm.date} onChange={(e) => setSmsForm({ ...smsForm, date: e.target.value })} className={`vt-date ${fieldInput}`} />
             </div>
             <div>
               <label className={fieldLabel}>Paid By</label>
@@ -2336,7 +2391,7 @@ function ExpensesView({ banks, setBanks, ledger, setLedger, trips, setTrips, isA
             </div>
             <div>
               <label className={fieldLabel}>Date</label>
-              <input type="date" required value={entryForm.date} onChange={(e) => setEntryForm({ ...entryForm, date: e.target.value })} className={`vt-date ${fieldInput}`} />
+              <input DatePickerField required value={entryForm.date} onChange={(e) => setEntryForm({ ...entryForm, date: e.target.value })} className={`vt-date ${fieldInput}`} />
             </div>
             <div>
               <label className={fieldLabel}>Paid By</label>
@@ -2925,7 +2980,7 @@ function FleetView({ fleet, setFleet, drivers, setDrivers, docs, setDocs, maintL
           <div><label className={fieldLabel}>Truck Plate</label><select value={mForm.plate} onChange={(e) => setMForm({ ...mForm, plate: e.target.value })} className={`vt-select ${fieldInput}`}>{fleet.map((f) => <option key={f.id} value={f.plate}>{f.plate}</option>)}</select></div>
           <div><label className={fieldLabel}>Service / Issue</label><input required value={mForm.type} onChange={(e) => setMForm({ ...mForm, type: e.target.value })} placeholder="Service / Issue" className={fieldInput} /></div>
           <div className="grid grid-cols-2 gap-3">
-            <div><label className={fieldLabel}>Date</label><input type="date" required value={mForm.date} onChange={(e) => setMForm({ ...mForm, date: e.target.value })} className={`vt-date ${fieldInput}`} /></div>
+            <div><label className={fieldLabel}>Date</label><input DatePickerField required value={mForm.date} onChange={(e) => setMForm({ ...mForm, date: e.target.value })} className={`vt-date ${fieldInput}`} /></div>
             <div><label className={fieldLabel}>Cost (₹)</label><input type="number" required value={mForm.cost} onChange={(e) => setMForm({ ...mForm, cost: e.target.value })} placeholder="Cost (₹)" className={`font-mono-num ${fieldInput}`} /></div>
           </div>
           <div><label className={fieldLabel}>Notes</label><input value={mForm.notes} onChange={(e) => setMForm({ ...mForm, notes: e.target.value })} placeholder="Workshop notes" className={fieldInput} /></div>
@@ -2947,7 +3002,7 @@ function FleetView({ fleet, setFleet, drivers, setDrivers, docs, setDocs, maintL
           <div><label className={fieldLabel}>Truck Plate</label><select value={docForm.plate} onChange={(e) => setDocForm({ ...docForm, plate: e.target.value })} className={`vt-select ${fieldInput}`}>{fleet.map((f) => <option key={f.id} value={f.plate}>{f.plate}</option>)}</select></div>
           <div><label className={fieldLabel}>Document Type</label><input required value={docForm.type} onChange={(e) => setDocForm({ ...docForm, type: e.target.value })} placeholder="Insurance / PUC / Permit" className={fieldInput} /></div>
           <div><label className={fieldLabel}>Document Number</label><input required value={docForm.number} onChange={(e) => setDocForm({ ...docForm, number: e.target.value })} placeholder="Document Number" className={`font-mono-num ${fieldInput}`} /></div>
-          <div><label className={fieldLabel}>Expiry Date</label><input type="date" required value={docForm.expiry} onChange={(e) => setDocForm({ ...docForm, expiry: e.target.value })} className={`vt-date ${fieldInput}`} /></div>
+          <div><label className={fieldLabel}>Expiry Date</label><input DatePickerField required value={docForm.expiry} onChange={(e) => setDocForm({ ...docForm, expiry: e.target.value })} className={`vt-date ${fieldInput}`} /></div>
           <button type="submit" className="w-full py-3 rounded-xl bg-[#0B193C] text-white text-xs font-bold uppercase tracking-wider">Save Document</button>
         </form>
       </Modal>
