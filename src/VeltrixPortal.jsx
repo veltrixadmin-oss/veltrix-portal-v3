@@ -34,7 +34,12 @@ const formatDateShort = (d) => {
   return p.length === 3 ? `${p[2].slice(0, 2)}/${p[1]}/${p[0].slice(-2)}` : d;
 };
 
-const getMonthKey = (d) => (d && d.length >= 7 ? d.slice(0, 7) : new Date().toISOString().slice(0, 7));
+const getTodayLocalIso = () => {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+};
+
+const getMonthKey = (d) => (d && d.length >= 7 ? d.slice(0, 7) : getTodayLocalIso().slice(0, 7));
 
 const getMonthLabel = (mk) => {
   const [y, m] = String(mk).split('-').map(Number);
@@ -201,7 +206,7 @@ const PORTAL_STYLES = `
 `;
 
 // ============================================================================
-// 2. REUSABLE STYLISH PORTAL MODAL & PIN VERIFICATION
+// 2. REUSABLE STYLISH PORTAL MODAL, PIN VERIFICATION & CALENDAR PICKER
 // ============================================================================
 const Modal = ({ open, onClose, title, subtitle, maxWidth = 'max-w-lg', dark, children }) => {
   if (!open) return null;
@@ -241,7 +246,6 @@ const Modal = ({ open, onClose, title, subtitle, maxWidth = 'max-w-lg', dark, ch
   );
   return typeof document !== 'undefined' ? createPortal(node, document.body) : node;
 };
-
 
 const PinModal = ({ open, title, message, expectedPin, dark, onClose, onConfirm }) => {
   const [pin, setPin] = useState(['', '', '', '']);
@@ -320,6 +324,8 @@ const PinModal = ({ open, title, message, expectedPin, dark, onClose, onConfirm 
 
 const DatePickerField = ({ value, onChange, dark, inputCls }) => {
   const [open, setOpen] = useState(false);
+  const containerRef = useRef(null);
+
   const initialDate = useMemo(() => {
     const parsed = value ? new Date(`${value}T00:00:00`) : new Date();
     return Number.isNaN(parsed.getTime()) ? new Date() : parsed;
@@ -334,6 +340,17 @@ const DatePickerField = ({ value, onChange, dark, inputCls }) => {
     setViewMonth(initialDate.getMonth());
   }, [open, initialDate]);
 
+  useEffect(() => {
+    if (!open) return;
+    const handleOutside = (e) => {
+      if (containerRef.current && !containerRef.current.contains(e.target)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [open]);
+
   const monthLabel = new Date(viewYear, viewMonth, 1).toLocaleString('en-IN', {
     month: 'long',
     year: 'numeric'
@@ -347,10 +364,10 @@ const DatePickerField = ({ value, onChange, dark, inputCls }) => {
     setOpen(false);
   };
 
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = getTodayLocalIso();
 
   return (
-    <div className="relative">
+    <div ref={containerRef} className="relative">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
@@ -362,7 +379,7 @@ const DatePickerField = ({ value, onChange, dark, inputCls }) => {
 
       {open && (
         <div
-          className={`mt-1.5 rounded-2xl border p-3 shadow-2xl z-50 ${
+          className={`absolute left-0 right-0 mt-1.5 rounded-2xl border p-3 shadow-2xl z-[120] ${
             dark ? 'bg-[#070D19] border-[#1E293B] text-slate-100' : 'bg-white border-slate-200 text-[#0B193C]'
           }`}
         >
@@ -406,6 +423,7 @@ const DatePickerField = ({ value, onChange, dark, inputCls }) => {
               const day = idx + 1;
               const iso = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
               const selected = value === iso;
+              const isToday = todayIso === iso;
               return (
                 <button
                   key={iso}
@@ -414,6 +432,8 @@ const DatePickerField = ({ value, onChange, dark, inputCls }) => {
                   className={`h-8 rounded-lg font-mono-num font-semibold transition ${
                     selected
                       ? 'bg-[#059669] text-white font-extrabold'
+                      : isToday
+                      ? 'ring-1 ring-[#059669] text-[#059669] font-bold'
                       : dark
                       ? 'hover:bg-slate-800 text-slate-200'
                       : 'hover:bg-slate-100 text-[#0B193C]'
@@ -722,9 +742,6 @@ export default function App() {
     { label: 'Open Profile Settings', icon: User, run: () => { setProfileTab('profile'); setProfileModalOpen(true); setCmdOpen(false); } }
   ].filter((a) => !cmdQuery.trim() || a.label.toLowerCase().includes(cmdQuery.toLowerCase()));
 
-  // ============================================================================
-  // SPLIT-SCREEN SIGN IN VIEW
-  // ============================================================================
   if (!isSignedIn) {
     const handleSignIn = (e) => {
       e.preventDefault();
@@ -1207,7 +1224,7 @@ export default function App() {
 function DashboardView({ trips, setTrips, fleet, banks, docs, isAdmin, dark, cardCls, headingText, mutedText, showToast }) {
   const [filterMode, setFilterMode] = useState('all');
   const months = useMemo(() => [...new Set(trips.map((t) => getMonthKey(t.date)))].sort().reverse(), [trips]);
-  const [selectedMonth, setSelectedMonth] = useState(months[0] || new Date().toISOString().slice(0, 7));
+  const [selectedMonth, setSelectedMonth] = useState(months[0] || getTodayLocalIso().slice(0, 7));
   const [pendingModalOpen, setPendingModalOpen] = useState(false);
   const [aiAnswer, setAiAnswer] = useState('');
 
@@ -1623,7 +1640,7 @@ function TripsView({ trips, setTrips, setLedger, banks, setBanks, isAdmin, dark,
   const months = useMemo(() => [...new Set(trips.map((t) => getMonthKey(t.date)))].sort().reverse(), [trips]);
 
   const [form, setForm] = useState({
-    plate: '', status: 'ongoing', date: new Date().toISOString().slice(0, 10), challanNo: '', client: '',
+    plate: '', status: 'ongoing', date: getTodayLocalIso(), challanNo: '', client: '',
     origin: 'Jampali', destination: 'Balco', material: 'COAL', ratePerTon: 770,
     loadQty: 30, advancePayment: 0, days: 1, paymentReceived: false, expenses: [], payments: []
   });
@@ -1717,7 +1734,7 @@ function TripsView({ trips, setTrips, setLedger, banks, setBanks, isAdmin, dark,
           setForm({
             plate: '',
             status: 'ongoing',
-            date: new Date().toISOString().slice(0, 10),
+            date: getTodayLocalIso(),
             challanNo: '',
             client: '',
             origin: 'Jampali',
@@ -1906,13 +1923,7 @@ function TripsView({ trips, setTrips, setLedger, banks, setBanks, isAdmin, dark,
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">DISPATCH DATE</label>
-              <input
-                DatePickerField
-                required
-                value={form.date}
-                onChange={(e) => setForm({ ...form, date: e.target.value })}
-                className={`vt-date w-full px-3 py-2.5 text-sm font-medium rounded-xl border focus:outline-none focus:border-[#0B193C] ${inputCls}`}
-              />
+              <DatePickerField value={form.date} onChange={(d) => setForm({ ...form, date: d })} dark={dark} inputCls={inputCls} />
             </div>
             <div>
               <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">CHALLAN NO.</label>
@@ -2064,7 +2075,7 @@ function TripsView({ trips, setTrips, setLedger, banks, setBanks, isAdmin, dark,
                   <div className="grid grid-cols-3 gap-1.5">
                     <input type="number" value={payAmt} onChange={(e) => setPayAmt(e.target.value)} placeholder="₹ Amt" className={`px-2 py-1 text-xs font-mono-num rounded-lg border ${inputCls}`} />
                     <input value={payNote} onChange={(e) => setPayNote(e.target.value)} placeholder="Note / NEFT" className={`px-2 py-1 text-xs rounded-lg border ${inputCls}`} />
-                    <button type="button" onClick={() => { if (!payAmt) return; setForm({ ...form, payments: [...(form.payments || []), { date: new Date().toISOString().slice(0, 10), amount: Number(payAmt), note: payNote }] }); setPayAmt(''); setPayNote(''); }} className="rounded-lg bg-[#0B193C] text-white text-xs font-semibold">+ Log</button>
+                    <button type="button" onClick={() => { if (!payAmt) return; setForm({ ...form, payments: [...(form.payments || []), { date: getTodayLocalIso(), amount: Number(payAmt), note: payNote }] }); setPayAmt(''); setPayNote(''); }} className="rounded-lg bg-[#0B193C] text-white text-xs font-semibold">+ Log</button>
                   </div>
                 </div>
               )}
@@ -2099,10 +2110,9 @@ function ExpensesView({ banks, setBanks, ledger, setLedger, trips, setTrips, isA
   const [copiedUpi, setCopiedUpi] = useState(false);
   const [newBank, setNewBank] = useState({ name: '', accountNo: '', balance: '' });
 
-  const todayIso = () => new Date().toISOString().slice(0, 10);
   const defaultEntry = (type = 'expense') => ({
     type,
-    date: todayIso(),
+    date: getTodayLocalIso(),
     time: formatTimeNow(),
     vehicle: 'CG13BC0148',
     tripId: '',
@@ -2165,7 +2175,7 @@ function ExpensesView({ banks, setBanks, ledger, setLedger, trips, setTrips, isA
     setSmsForm({
       type: isCredit ? 'income' : 'expense',
       amount: amtMatch ? amtMatch[1].replace(/,/g, '') : '',
-      date: todayIso(),
+      date: getTodayLocalIso(),
       time: formatTimeNow(),
       paidBy: 'Company',
       bankId: matchedBank?.id || banks[0]?.id || '',
@@ -2329,7 +2339,7 @@ function ExpensesView({ banks, setBanks, ledger, setLedger, trips, setTrips, isA
         </div>
       </div>
 
-      {/* Capture Expense from SMS Modal (Image 5 Style) */}
+      {/* Capture Expense from SMS Modal */}
       <Modal open={smsOpen} onClose={() => setSmsOpen(false)} title="Capture Expense from SMS" dark={dark}>
         <form onSubmit={handleSaveSms} className="space-y-3.5">
           <div>
@@ -2370,7 +2380,7 @@ function ExpensesView({ banks, setBanks, ledger, setLedger, trips, setTrips, isA
             </div>
             <div>
               <label className={fieldLabel}>Date</label>
-              <input DatePickerField required value={smsForm.date} onChange={(e) => setSmsForm({ ...smsForm, date: e.target.value })} className={`vt-date ${fieldInput}`} />
+              <DatePickerField value={smsForm.date} onChange={(d) => setSmsForm({ ...smsForm, date: d })} dark={dark} inputCls={inputCls} />
             </div>
             <div>
               <label className={fieldLabel}>Paid By</label>
@@ -2444,7 +2454,7 @@ function ExpensesView({ banks, setBanks, ledger, setLedger, trips, setTrips, isA
         </form>
       </Modal>
 
-      {/* Add / Edit Income & Expense Modal (Images 1 & 3 Style) */}
+      {/* Add / Edit Income & Expense Modal */}
       <Modal
         open={entryOpen}
         onClose={() => setEntryOpen(false)}
@@ -2466,7 +2476,7 @@ function ExpensesView({ banks, setBanks, ledger, setLedger, trips, setTrips, isA
             </div>
             <div>
               <label className={fieldLabel}>Date</label>
-              <input DatePickerField required value={entryForm.date} onChange={(e) => setEntryForm({ ...entryForm, date: e.target.value })} className={`vt-date ${fieldInput}`} />
+              <DatePickerField value={entryForm.date} onChange={(d) => setEntryForm({ ...entryForm, date: d })} dark={dark} inputCls={inputCls} />
             </div>
             <div>
               <label className={fieldLabel}>Paid By</label>
@@ -2579,7 +2589,7 @@ function LedgerBookView({ ledger, setLedger, banks, trips, setTrips, dark, cardC
   const [person, setPerson] = useState('all');
   const [selectedParty, setSelectedParty] = useState('');
   const [addOpen, setAddOpen] = useState(false);
-  const [form, setForm] = useState({ date: new Date().toISOString().slice(0, 10), paidBy: 'Anand', type: 'expense', vehicle: '', tripId: '', category: 'TOLL', desc: '', amount: '' });
+  const [form, setForm] = useState({ date: getTodayLocalIso(), paidBy: 'Anand', type: 'expense', vehicle: '', tripId: '', category: 'TOLL', desc: '', amount: '' });
 
   const personal = ledger.filter((e) => e.paidBy === 'Anand' || e.paidBy === 'Gautam');
   const sum = (p) => personal.filter((e) => e.paidBy === p).reduce((s, e) => s + (e.type === 'expense' ? Number(e.amount) : -Number(e.amount)), 0);
@@ -2726,7 +2736,7 @@ function LedgerBookView({ ledger, setLedger, banks, trips, setTrips, dark, cardC
 }
 
 // ============================================================================
-// 8. FLEET MANAGEMENT (IMAGE 7 DESIGN + 5 TABS + LEADERBOARD + MAINTENANCE SYNC)
+// 8. FLEET MANAGEMENT (5 TABS + LEADERBOARD + MAINTENANCE SYNC)
 // ============================================================================
 function FleetView({ fleet, setFleet, drivers, setDrivers, docs, setDocs, maintLogs, setMaintLogs, trips, setLedger, banks, setBanks, isAdmin, dark, cardCls, headingText, mutedText, inputCls, askPin, showToast }) {
   const [tab, setTab] = useState('vehicles');
@@ -2738,7 +2748,7 @@ function FleetView({ fleet, setFleet, drivers, setDrivers, docs, setDocs, maintL
   const [docModal, setDocModal] = useState(false);
 
   const [tForm, setTForm] = useState({ plate: '', model: '', driver: '', status: 'active' });
-  const [mForm, setMForm] = useState({ plate: fleet[0]?.plate || '', type: 'Preventive Service', date: new Date().toISOString().slice(0, 10), cost: '', notes: '', setMaint: true });
+  const [mForm, setMForm] = useState({ plate: fleet[0]?.plate || '', type: 'Preventive Service', date: getTodayLocalIso(), cost: '', notes: '', setMaint: true });
   const [dForm, setDForm] = useState({ name: '', phone: '', plate: fleet[0]?.plate || '', status: 'available' });
   const [docForm, setDocForm] = useState({ plate: fleet[0]?.plate || '', type: 'Insurance', number: '', expiry: '2027-06-30' });
 
@@ -3055,7 +3065,7 @@ function FleetView({ fleet, setFleet, drivers, setDrivers, docs, setDocs, maintL
           <div><label className={fieldLabel}>Truck Plate</label><select value={mForm.plate} onChange={(e) => setMForm({ ...mForm, plate: e.target.value })} className={`vt-select ${fieldInput}`}>{fleet.map((f) => <option key={f.id} value={f.plate}>{f.plate}</option>)}</select></div>
           <div><label className={fieldLabel}>Service / Issue</label><input required value={mForm.type} onChange={(e) => setMForm({ ...mForm, type: e.target.value })} placeholder="Service / Issue" className={fieldInput} /></div>
           <div className="grid grid-cols-2 gap-3">
-            <div><label className={fieldLabel}>Date</label><input DatePickerField required value={mForm.date} onChange={(e) => setMForm({ ...mForm, date: e.target.value })} className={`vt-date ${fieldInput}`} /></div>
+            <div><label className={fieldLabel}>Date</label><DatePickerField value={mForm.date} onChange={(d) => setMForm({ ...mForm, date: d })} dark={dark} inputCls={inputCls} /></div>
             <div><label className={fieldLabel}>Cost (₹)</label><input type="number" required value={mForm.cost} onChange={(e) => setMForm({ ...mForm, cost: e.target.value })} placeholder="Cost (₹)" className={`font-mono-num ${fieldInput}`} /></div>
           </div>
           <div><label className={fieldLabel}>Notes</label><input value={mForm.notes} onChange={(e) => setMForm({ ...mForm, notes: e.target.value })} placeholder="Workshop notes" className={fieldInput} /></div>
@@ -3077,7 +3087,7 @@ function FleetView({ fleet, setFleet, drivers, setDrivers, docs, setDocs, maintL
           <div><label className={fieldLabel}>Truck Plate</label><select value={docForm.plate} onChange={(e) => setDocForm({ ...docForm, plate: e.target.value })} className={`vt-select ${fieldInput}`}>{fleet.map((f) => <option key={f.id} value={f.plate}>{f.plate}</option>)}</select></div>
           <div><label className={fieldLabel}>Document Type</label><input required value={docForm.type} onChange={(e) => setDocForm({ ...docForm, type: e.target.value })} placeholder="Insurance / PUC / Permit" className={fieldInput} /></div>
           <div><label className={fieldLabel}>Document Number</label><input required value={docForm.number} onChange={(e) => setDocForm({ ...docForm, number: e.target.value })} placeholder="Document Number" className={`font-mono-num ${fieldInput}`} /></div>
-          <div><label className={fieldLabel}>Expiry Date</label><input DatePickerField required value={docForm.expiry} onChange={(e) => setDocForm({ ...docForm, expiry: e.target.value })} className={`vt-date ${fieldInput}`} /></div>
+          <div><label className={fieldLabel}>Expiry Date</label><DatePickerField value={docForm.expiry} onChange={(d) => setDocForm({ ...docForm, expiry: d })} dark={dark} inputCls={inputCls} /></div>
           <button type="submit" className="w-full py-3 rounded-xl bg-[#0B193C] text-white text-xs font-bold uppercase tracking-wider">Save Document</button>
         </form>
       </Modal>
@@ -3305,7 +3315,7 @@ function DriverPaymentsView({ drivers, trips, banks, setBanks, driverPayouts, se
 
   const months = useMemo(() => {
     const set = new Set(driverPayouts.map((p) => p.month || getMonthKey(p.date)));
-    set.add(new Date().toISOString().slice(0, 7));
+    set.add(getTodayLocalIso().slice(0, 7));
     return Array.from(set).sort().reverse();
   }, [driverPayouts]);
 
@@ -3319,9 +3329,9 @@ function DriverPaymentsView({ drivers, trips, banks, setBanks, driverPayouts, se
   const [form, setForm] = useState({
     driverId: drivers[0]?.id || '',
     type: 'Monthly Salary',
-    date: new Date().toISOString().slice(0, 10),
+    date: getTodayLocalIso(),
     time: formatTimeNow(),
-    month: new Date().toISOString().slice(0, 7),
+    month: getTodayLocalIso().slice(0, 7),
     tripId: '',
     grossAmount: drivers[0]?.baseSalary || 18000,
     advanceRecovery: 0,
@@ -3332,8 +3342,6 @@ function DriverPaymentsView({ drivers, trips, banks, setBanks, driverPayouts, se
     note: ''
   });
 
-  const selectedDriverObj = useMemo(() => drivers.find((d) => d.id === form.driverId) || drivers[0], [drivers, form.driverId]);
-  const driverTrips = useMemo(() => trips.filter((t) => t.plate === selectedDriverObj?.plate), [trips, selectedDriverObj]);
   const totalDeductions = (form.deductions || []).reduce((s, d) => s + (Number(d.amount) || 0), 0);
   const netPayable = Math.max(0, (Number(form.grossAmount) || 0) - (Number(form.advanceRecovery) || 0) - totalDeductions);
 
@@ -3345,9 +3353,9 @@ function DriverPaymentsView({ drivers, trips, banks, setBanks, driverPayouts, se
     setForm({
       driverId: d?.id || '',
       type: presetType,
-      date: new Date().toISOString().slice(0, 10),
+      date: getTodayLocalIso(),
       time: formatTimeNow(),
-      month: monthFilter === 'all' ? new Date().toISOString().slice(0, 7) : monthFilter,
+      month: monthFilter === 'all' ? getTodayLocalIso().slice(0, 7) : monthFilter,
       tripId: '',
       grossAmount: presetType === 'Monthly Salary' ? (d?.baseSalary || 18000) : '',
       advanceRecovery: 0,
@@ -3366,25 +3374,6 @@ function DriverPaymentsView({ drivers, trips, banks, setBanks, driverPayouts, se
     setDedAmt('');
     setForm({ ...p, deductions: (p.deductions || []).map((x) => ({ ...x })) });
     setModalOpen(true);
-  };
-
-  const handleDriverChange = (newDriverId) => {
-    const d = drivers.find((x) => x.id === newDriverId);
-    setForm((prev) => ({
-      ...prev,
-      driverId: newDriverId,
-      tripId: '',
-      grossAmount: prev.type === 'Monthly Salary' ? (d?.baseSalary || 18000) : prev.grossAmount
-    }));
-  };
-
-  const handleTypeChange = (newType) => {
-    const d = drivers.find((x) => x.id === form.driverId);
-    setForm((prev) => ({
-      ...prev,
-      type: newType,
-      grossAmount: newType === 'Monthly Salary' ? (d?.baseSalary || 18000) : prev.grossAmount
-    }));
   };
 
   const handleSavePayout = (e) => {
@@ -3550,7 +3539,6 @@ function DriverPaymentsView({ drivers, trips, banks, setBanks, driverPayouts, se
         </div>
       </div>
 
-      // ... existing code ...
       {/* Payout History Table */}
       <div className={`rounded-xl border overflow-hidden ${cardCls}`}>
         <div className="overflow-x-auto">
@@ -3598,12 +3586,83 @@ function DriverPaymentsView({ drivers, trips, banks, setBanks, driverPayouts, se
           </table>
         </div>
       </div>
+
+      {/* Payout Modal with Calendar DatePickerField */}
+      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editingPayout ? 'Edit Driver Payout' : 'New Driver Payout'} dark={dark}>
+        <form onSubmit={handleSavePayout} className="space-y-3">
+          <div className="grid grid-cols-2 gap-2.5">
+            <div>
+              <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Driver</label>
+              <select value={form.driverId} onChange={(e) => setForm({ ...form, driverId: e.target.value })} className={`vt-select w-full px-3 py-2 text-xs font-semibold rounded-xl border ${inputCls}`}>
+                {drivers.map((d) => <option key={d.id} value={d.id}>{d.name} ({d.plate})</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Type</label>
+              <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} className={`vt-select w-full px-3 py-2 text-xs font-semibold rounded-xl border ${inputCls}`}>
+                <option value="Monthly Salary">Monthly Salary</option>
+                <option value="Trip Payment">Trip Payment</option>
+                <option value="Advance Paid">Advance Paid</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Date</label>
+              <DatePickerField value={form.date} onChange={(d) => setForm({ ...form, date: d })} dark={dark} inputCls={inputCls} />
+            </div>
+            <div>
+              <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Gross Amount (₹)</label>
+              <input type="number" required value={form.grossAmount} onChange={(e) => setForm({ ...form, grossAmount: e.target.value })} className={`w-full px-3 py-2 text-xs font-mono-num rounded-xl border ${inputCls}`} />
+            </div>
+            <div>
+              <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Advance Recovery (₹)</label>
+              <input type="number" value={form.advanceRecovery} onChange={(e) => setForm({ ...form, advanceRecovery: e.target.value })} className={`w-full px-3 py-2 text-xs font-mono-num rounded-xl border ${inputCls}`} />
+            </div>
+            <div>
+              <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Paid By</label>
+              <select value={form.paidBy} onChange={(e) => setForm({ ...form, paidBy: e.target.value })} className={`vt-select w-full px-3 py-2 text-xs font-semibold rounded-xl border ${inputCls}`}>
+                <option value="Company">Company</option>
+                <option value="Anand">Anand</option>
+                <option value="Gautam">Gautam</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block text-[10px] font-bold uppercase text-slate-400">Deductions</label>
+            <div className="grid grid-cols-3 gap-1.5">
+              <input value={dedNote} onChange={(e) => setDedNote(e.target.value)} placeholder="Reason" className={`px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`} />
+              <input type="number" value={dedAmt} onChange={(e) => setDedAmt(e.target.value)} placeholder="₹ Amt" className={`px-2.5 py-1.5 text-xs font-mono-num rounded-lg border ${inputCls}`} />
+              <button type="button" onClick={() => { if (!dedAmt) return; setForm({ ...form, deductions: [...(form.deductions || []), { note: dedNote || 'Deduction', amount: Number(dedAmt) }] }); setDedNote(''); setDedAmt(''); }} className="rounded-lg bg-[#059669] text-white text-xs font-semibold">+ Add</button>
+            </div>
+          </div>
+
+          <div className={`flex justify-between items-center px-3.5 py-2.5 rounded-xl border text-xs font-bold ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-[#F8FAFC] border-[#E2E8F0]'}`}>
+            <span>Net Payable</span>
+            <span className="font-mono-num text-base text-[#059669]">{inr(netPayable)}</span>
+          </div>
+
+          <button type="submit" className="w-full py-3 rounded-xl bg-[#0B193C] text-white text-xs font-bold uppercase tracking-wider">Save &amp; Sync Payout</button>
+        </form>
+      </Modal>
+
+      <Modal open={Boolean(slipPayout)} onClose={() => setSlipPayout(null)} title="Driver Payment Slip" dark={dark}>
+        {slipPayout && (
+          <div className="space-y-3 text-xs">
+            <div className={`p-4 rounded-xl border border-dashed space-y-2 ${dark ? 'bg-[#070D19] border-slate-700' : 'bg-[#F8FAFC] border-slate-300'}`}>
+              <div className="flex justify-between font-bold"><span>{slipPayout.driverName}</span><span className="font-mono-num">{slipPayout.plate}</span></div>
+              <div className="flex justify-between text-slate-400"><span>{slipPayout.type}</span><span className="font-mono-num">{formatDateShort(slipPayout.date)}</span></div>
+              <div className="flex justify-between pt-2 border-t border-slate-500/20 text-sm font-extrabold"><span>Net Paid</span><span className="font-mono-num text-[#059669]">{inr(slipPayout.netAmount)}</span></div>
+            </div>
+            <button onClick={() => window.print()} className="w-full py-2.5 rounded-xl bg-[#0B193C] text-white text-xs font-bold uppercase">Print Slip</button>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }
 
 // ============================================================================
-// 10. PROFILE SETTINGS & ADMIN MANAGE USERS MODAL
+// 11. PROFILE SETTINGS & ADMIN MANAGE USERS MODAL
 // ============================================================================
 function ProfileSettingsModal({ open, onClose, initialTab, activeUser, users, setUsers, securityPin, setSecurityPin, isAdmin, dark, inputCls, showToast }) {
   const [tab, setTab] = useState(initialTab || 'profile');
