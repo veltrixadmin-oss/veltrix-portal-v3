@@ -156,7 +156,7 @@ const INITIAL_USERS = [
     id: 'U-ADMIN',
     name: 'Gautam Kumar',
     email: 'veltrixadmin@gmail.com',
-    password: 'admin',
+    password: 'Hanumanji01',
     role: 'admin',
     phone: '+91 6372373174',
     designation: 'Managing Director',
@@ -1005,12 +1005,15 @@ export default function App() {
       setLoginError('');
       const emailInput = loginEmail.trim().toLowerCase();
       let dbUsers = null;
+      let supabaseErrMsg = '';
 
       // Always fetch latest users from Supabase portal_users on sign-in
       try {
         if (supabase && import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_ANON_KEY) {
           const { data, error } = await supabase.from('portal_users').select('*');
-          if (!error && Array.isArray(data) && data.length > 0) {
+          if (error) {
+            supabaseErrMsg = error.message || 'Supabase query failed';
+          } else if (Array.isArray(data) && data.length > 0) {
             dbUsers = data.map((u) => ({
               id: u.id,
               name: u.name || 'Portal User',
@@ -1025,7 +1028,9 @@ export default function App() {
             setUsers(dbUsers);
           }
         }
-      } catch {}
+      } catch (err) {
+        supabaseErrMsg = err?.message || 'Network error';
+      }
 
       const pool = dbUsers || users;
       const match = pool.find((u) => String(u.email || '').trim().toLowerCase() === emailInput);
@@ -1034,7 +1039,7 @@ export default function App() {
       const enteredPass = String(loginPass ?? '').trim();
       if (storedPass && storedPass !== enteredPass) {
         return setLoginError(
-          `Incorrect password for ${match.email} (saved length: ${storedPass.length}, entered: ${enteredPass.length}).`
+          `Incorrect password for ${match.email} (saved length: ${storedPass.length}, entered: ${enteredPass.length}${supabaseErrMsg ? `, DB: ${supabaseErrMsg}` : ''}).`
         );
       }
       setState((prev) => ({ ...prev, activeUserId: match.id, role: match.role }));
