@@ -252,7 +252,7 @@ const PORTAL_STYLES = `
 `;
 
 // ============================================================================
-// 2. REUSABLE MODAL, PIN VERIFICATION, CALENDAR PICKER & ENTERPRISE DROPDOWN
+// 2. REUSABLE MODAL, PIN/PASSWORD VERIFICATION, CALENDAR & ENTERPRISE DROPDOWN
 // ============================================================================
 const Modal = ({ open, onClose, title, subtitle, maxWidth = 'max-w-lg', dark, children }) => {
   if (!open) return null;
@@ -293,42 +293,34 @@ const Modal = ({ open, onClose, title, subtitle, maxWidth = 'max-w-lg', dark, ch
   return typeof document !== 'undefined' ? createPortal(node, document.body) : node;
 };
 
-const PinModal = ({ open, title, message, expectedPin, dark, onClose, onConfirm }) => {
-  const [pin, setPin] = useState(['', '', '', '']);
+// Security Modal: Supports BOTH 4-digit PIN and Admin/User Account Password to delete anything
+const PinModal = ({ open, title, message, expectedPin, expectedPassword, dark, onClose, onConfirm }) => {
+  const [secret, setSecret] = useState('');
+  const [showSecret, setShowSecret] = useState(false);
   const [error, setError] = useState('');
-  const refs = [useRef(), useRef(), useRef(), useRef()];
+  const inputRef = useRef(null);
 
   useEffect(() => {
     if (open) {
-      setPin(['', '', '', '']);
+      setSecret('');
+      setShowSecret(false);
       setError('');
-      setTimeout(() => refs[0].current?.focus(), 60);
+      setTimeout(() => inputRef.current?.focus(), 60);
     }
   }, [open]);
 
   if (!open) return null;
 
-  const handleChange = (idx, val) => {
-    const d = val.replace(/\D/g, '').slice(-1);
-    const next = [...pin];
-    next[idx] = d;
-    setPin(next);
-    setError('');
-    if (d && idx < 3) refs[idx + 1].current?.focus();
-  };
-
-  const handleKeyDown = (idx, e) => {
-    if (e.key === 'Backspace' && !pin[idx] && idx > 0) refs[idx - 1].current?.focus();
-    if (e.key === 'Enter') handleVerify();
-  };
-
-  const handleVerify = () => {
-    const code = pin.join('');
-    if (code.length < 4) return setError('Enter all 4 digits.');
-    if (code !== (expectedPin || DEFAULT_PIN)) {
-      setError(`Incorrect PIN (Use ${expectedPin || DEFAULT_PIN})`);
-      setPin(['', '', '', '']);
-      refs[0].current?.focus();
+  const handleVerify = (e) => {
+    if (e) e.preventDefault();
+    const val = secret.trim();
+    if (!val) return setError('Enter your Delete PIN or Password.');
+    const validPin = expectedPin || DEFAULT_PIN;
+    const validPass = expectedPassword || 'admin';
+    if (val !== validPin && val !== validPass) {
+      setError('Incorrect PIN or Password. Try again.');
+      setSecret('');
+      inputRef.current?.focus();
       return;
     }
     onConfirm();
@@ -336,33 +328,46 @@ const PinModal = ({ open, title, message, expectedPin, dark, onClose, onConfirm 
 
   const node = (
     <div className="fixed inset-0 z-[110] flex items-center justify-center bg-[#060E24]/70 backdrop-blur-sm p-4">
-      <div className={`vt-modal-enter w-full max-w-xs rounded-2xl border border-t-4 border-t-[#E11D48] p-6 text-center shadow-2xl ${
-        dark ? 'bg-[#0F172A] border-[#1E293B] text-white' : 'bg-white border-[#E2E8F0] text-slate-900'
-      }`}>
+      <form
+        onSubmit={handleVerify}
+        className={`vt-modal-enter w-full max-w-xs rounded-2xl border border-t-4 border-t-[#E11D48] p-6 text-center shadow-2xl ${
+          dark ? 'bg-[#0F172A] border-[#1E293B] text-white' : 'bg-white border-[#E2E8F0] text-slate-900'
+        }`}
+      >
         <div className={`w-11 h-11 mx-auto rounded-xl flex items-center justify-center mb-3 ${
           dark ? 'bg-rose-950/60 text-rose-400' : 'bg-rose-50 text-[#E11D48]'
         }`}>
           <Lock className="w-5 h-5" />
         </div>
-        <h3 className="font-display text-sm font-bold">{title || 'Security Verification'}</h3>
-        <p className="text-xs text-slate-500 mt-1 mb-4">{message || `Enter 4-digit PIN (${expectedPin || DEFAULT_PIN}) to confirm.`}</p>
-        <div className="flex justify-center gap-2 mb-2">
-          {pin.map((d, idx) => (
-            <input
-              key={idx} ref={refs[idx]} type="password" inputMode="numeric" maxLength={1}
-              value={d} onChange={(e) => handleChange(idx, e.target.value)} onKeyDown={(e) => handleKeyDown(idx, e)}
-              className={`w-11 h-11 text-center text-lg font-bold rounded-xl border focus:outline-none font-mono-num ${
-                dark ? 'bg-slate-900 border-slate-700 text-white focus:border-emerald-500' : 'bg-[#F8FAFC] border-slate-300 text-[#0B193C] focus:border-[#0B193C]'
-              }`}
-            />
-          ))}
+        <h3 className="font-display text-sm font-bold">{title || 'Delete Verification'}</h3>
+        <p className="text-xs text-slate-500 mt-1 mb-4">
+          {message || 'Enter your 4-digit Delete PIN or account password to confirm deletion.'}
+        </p>
+        <div className="relative mb-2">
+          <input
+            ref={inputRef}
+            type={showSecret ? 'text' : 'password'}
+            value={secret}
+            onChange={(e) => { setSecret(e.target.value); setError(''); }}
+            placeholder="Enter Delete PIN or Password"
+            className={`w-full pl-3 pr-10 py-2.5 text-center text-sm font-bold rounded-xl border focus:outline-none font-mono-num ${
+              dark ? 'bg-slate-900 border-slate-700 text-white focus:border-[#2563EB]' : 'bg-[#F8FAFC] border-slate-300 text-[#0B193C] focus:border-[#0B193C]'
+            }`}
+          />
+          <button
+            type="button"
+            onClick={() => setShowSecret((s) => !s)}
+            className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600"
+          >
+            {showSecret ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+          </button>
         </div>
         <div className="h-4 text-[11px] font-semibold text-[#E11D48] mb-3">{error}</div>
         <div className="grid grid-cols-2 gap-2">
-          <button onClick={onClose} className={`py-2.5 rounded-xl text-xs font-semibold border ${dark ? 'bg-slate-800 border-slate-700 text-slate-200' : 'bg-white border-[#E2E8F0] text-[#0B193C]'}`}>Cancel</button>
-          <button onClick={handleVerify} className="py-2.5 rounded-xl text-xs font-semibold bg-[#E11D48] text-white hover:bg-rose-700">Verify</button>
+          <button type="button" onClick={onClose} className={`py-2.5 rounded-xl text-xs font-semibold border ${dark ? 'bg-slate-800 border-slate-700 text-slate-200' : 'bg-white border-[#E2E8F0] text-[#0B193C]'}`}>Cancel</button>
+          <button type="submit" className="py-2.5 rounded-xl text-xs font-semibold bg-[#E11D48] text-white hover:bg-rose-700">Verify &amp; Delete</button>
         </div>
-      </div>
+      </form>
     </div>
   );
   return typeof document !== 'undefined' ? createPortal(node, document.body) : node;
@@ -514,7 +519,7 @@ const DatePickerField = ({ value, onChange, dark, inputCls, compact = false }) =
   );
 };
 
-// Enterprise-level SelectDropdown: Navy Blue, Graphite, White & Electric Blue
+// Enterprise-level SelectDropdown: Opens in a full spacious portal overlay
 const SelectDropdown = ({
   value,
   onChange,
@@ -530,7 +535,6 @@ const SelectDropdown = ({
 }) => {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const ref = useRef(null);
 
   const normalized = useMemo(
     () => options.map((opt) => (typeof opt === 'string' ? { value: opt, label: opt } : opt)),
@@ -550,26 +554,130 @@ const SelectDropdown = ({
     );
   }, [normalized, query]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onOutside = (e) => {
-      if (ref.current && !ref.current.contains(e.target)) {
-        setOpen(false);
-        setQuery('');
-      }
-    };
-    document.addEventListener('mousedown', onOutside);
-    return () => document.removeEventListener('mousedown', onOutside);
-  }, [open]);
-
   const autoSearch = searchable || normalized.length > 6;
 
+  const overlay = open ? (
+    <div
+      className="fixed inset-0 z-[160] flex items-end sm:items-center justify-center bg-[#060E24]/70 backdrop-blur-sm p-0 sm:p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) {
+          setOpen(false);
+          setQuery('');
+        }
+      }}
+    >
+      <div
+        className={`vt-modal-enter w-full sm:max-w-md max-h-[82vh] flex flex-col rounded-t-[28px] sm:rounded-2xl border shadow-2xl overflow-hidden ${
+          dark
+            ? 'bg-[#0F172A] border-[#1E293B] text-slate-100 shadow-black/70'
+            : 'bg-white border-slate-200 text-[#0B193C] shadow-[0_24px_60px_rgba(11,25,60,0.28)]'
+        }`}
+      >
+        <div className={`px-4 py-3 border-b flex items-center justify-between gap-2 ${dark ? 'border-[#1E293B] bg-[#070D19]' : 'border-slate-100 bg-slate-50'}`}>
+          <span className="font-display text-sm font-extrabold truncate">{placeholder}</span>
+          <button
+            type="button"
+            onClick={() => { setOpen(false); setQuery(''); }}
+            className="p-1.5 rounded-lg hover:bg-slate-500/15"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {autoSearch && (
+          <div className={`p-3 border-b ${dark ? 'border-[#1E293B] bg-[#070D19]/70' : 'border-slate-100 bg-slate-50/80'}`}>
+            <div className={`flex items-center gap-2 px-3 py-2 rounded-xl border ${dark ? 'bg-[#0F172A] border-[#1E293B]' : 'bg-white border-slate-200'}`}>
+              <Search className="w-4 h-4 text-slate-400 shrink-0" />
+              <input
+                autoFocus
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={searchPlaceholder}
+                className="w-full bg-transparent text-xs font-medium focus:outline-none placeholder-slate-400"
+              />
+              {query && (
+                <button type="button" onClick={() => setQuery('')} className="text-slate-400 hover:text-slate-600">
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        <div className="vt-scroll flex-1 overflow-y-auto divide-y divide-slate-500/10 p-2">
+          {filtered.length === 0 ? (
+            <div className="py-10 text-center text-xs font-medium text-slate-400">No matching options</div>
+          ) : (
+            filtered.map((opt) => {
+              const isSelected = opt.value === value;
+              const OptIcon = opt.icon;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  disabled={opt.disabled}
+                  onClick={() => {
+                    if (opt.disabled) return;
+                    onChange(opt.value);
+                    setOpen(false);
+                    setQuery('');
+                  }}
+                  className={`w-full flex items-center justify-between gap-2.5 px-3.5 py-3 rounded-xl text-left transition-all duration-150 ${
+                    opt.disabled
+                      ? 'opacity-45 cursor-not-allowed'
+                      : isSelected
+                      ? dark
+                        ? 'bg-[#2563EB]/20 border border-[#2563EB] text-white'
+                        : 'bg-[#EFF6FF] border border-[#2563EB] text-[#0B193C]'
+                      : dark
+                      ? 'border border-transparent hover:bg-slate-800/80 text-slate-200'
+                      : 'border border-transparent hover:bg-slate-50 text-[#0B193C]'
+                  }`}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    {OptIcon && (
+                      <OptIcon
+                        className={`w-4 h-4 shrink-0 ${
+                          isSelected ? 'text-[#2563EB]' : 'text-slate-400'
+                        }`}
+                      />
+                    )}
+                    <span className="min-w-0">
+                      <span className={`block text-xs truncate ${isSelected ? 'font-bold' : 'font-semibold'}`}>
+                        {opt.label}
+                      </span>
+                      {opt.sublabel && (
+                        <span className="block text-[10px] text-slate-400 truncate mt-0.5">{opt.sublabel}</span>
+                      )}
+                    </span>
+                  </span>
+                  <span
+                    className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 transition-all ${
+                      isSelected
+                        ? 'bg-[#2563EB] text-white scale-100'
+                        : dark
+                        ? 'border border-slate-700'
+                        : 'border border-slate-300'
+                    }`}
+                  >
+                    {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
+                  </span>
+                </button>
+              );
+            })
+          )}
+        </div>
+      </div>
+    </div>
+  ) : null;
+
   return (
-    <div ref={ref} className={`relative w-full ${className}`}>
+    <div className={`relative w-full ${className}`}>
       <button
         type="button"
         disabled={disabled}
-        onClick={() => !disabled && setOpen((o) => !o)}
+        onClick={() => !disabled && setOpen(true)}
         className={`w-full ${compact ? 'px-2.5 py-1.5 text-xs rounded-lg' : 'px-3 py-2.5 text-sm rounded-xl'} border flex items-center justify-between gap-2 text-left transition-all duration-150 focus:outline-none ${
           disabled
             ? 'opacity-50 cursor-not-allowed bg-slate-100 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-400'
@@ -594,101 +702,7 @@ const SelectDropdown = ({
           }`}
         />
       </button>
-
-      {open && (
-        <div
-          className={`vt-modal-enter absolute left-0 right-0 mt-1.5 min-w-[200px] rounded-2xl border shadow-2xl z-[145] overflow-hidden ${
-            dark
-              ? 'bg-[#0F172A] border-[#1E293B] text-slate-100 shadow-black/60'
-              : 'bg-white border-slate-200 text-[#0B193C] shadow-[0_18px_40px_rgba(11,25,60,0.16)]'
-          }`}
-        >
-          {autoSearch && (
-            <div className={`p-2 border-b ${dark ? 'border-[#1E293B] bg-[#070D19]/70' : 'border-slate-100 bg-slate-50/80'}`}>
-              <div className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl border ${dark ? 'bg-[#0F172A] border-[#1E293B]' : 'bg-white border-slate-200'}`}>
-                <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                <input
-                  autoFocus
-                  type="text"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder={searchPlaceholder}
-                  className="w-full bg-transparent text-xs font-medium focus:outline-none placeholder-slate-400"
-                />
-                {query && (
-                  <button type="button" onClick={() => setQuery('')} className="text-slate-400 hover:text-slate-600">
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
-
-          <div className="vt-scroll max-h-60 overflow-y-auto divide-y divide-slate-500/10 p-1.5">
-            {filtered.length === 0 ? (
-              <div className="py-5 text-center text-xs font-medium text-slate-400">No matching options</div>
-            ) : (
-              filtered.map((opt) => {
-                const isSelected = opt.value === value;
-                const OptIcon = opt.icon;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    disabled={opt.disabled}
-                    onClick={() => {
-                      if (opt.disabled) return;
-                      onChange(opt.value);
-                      setOpen(false);
-                      setQuery('');
-                    }}
-                    className={`w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-left transition-all duration-150 ${
-                      opt.disabled
-                        ? 'opacity-45 cursor-not-allowed'
-                        : isSelected
-                        ? dark
-                          ? 'bg-[#2563EB]/20 border border-[#2563EB] text-white'
-                          : 'bg-[#EFF6FF] border border-[#2563EB] text-[#0B193C]'
-                        : dark
-                        ? 'border border-transparent hover:bg-slate-800/80 text-slate-200'
-                        : 'border border-transparent hover:bg-slate-50 text-[#0B193C]'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2.5 min-w-0">
-                      {OptIcon && (
-                        <OptIcon
-                          className={`w-4 h-4 shrink-0 ${
-                            isSelected ? 'text-[#2563EB]' : 'text-slate-400'
-                          }`}
-                        />
-                      )}
-                      <span className="min-w-0">
-                        <span className={`block text-xs truncate ${isSelected ? 'font-bold' : 'font-semibold'}`}>
-                          {opt.label}
-                        </span>
-                        {opt.sublabel && (
-                          <span className="block text-[10px] text-slate-400 truncate mt-0.5">{opt.sublabel}</span>
-                        )}
-                      </span>
-                    </span>
-                    <span
-                      className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 transition-all ${
-                        isSelected
-                          ? 'bg-[#2563EB] text-white scale-100'
-                          : dark
-                          ? 'border border-slate-700'
-                          : 'border border-slate-300'
-                      }`}
-                    >
-                      {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
-                    </span>
-                  </button>
-                );
-              })
-            )}
-          </div>
-        </div>
-      )}
+      {typeof document !== 'undefined' && overlay ? createPortal(overlay, document.body) : overlay}
     </div>
   );
 };
@@ -870,7 +884,8 @@ export default function App() {
   const [activeView, setActiveView] = useState('dashboard');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [isSignedIn, setIsSignedIn] = useState(true);
+  // Start on Sign In page so users must log in first
+  const [isSignedIn, setIsSignedIn] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [profileTab, setProfileTab] = useState('profile');
@@ -979,7 +994,7 @@ export default function App() {
       setLoginError('');
       const match = users.find((u) => u.email.toLowerCase() === loginEmail.trim().toLowerCase());
       if (!match) return setLoginError('Account not found. Use admin@veltrixgroup.in or staff@veltrixgroup.in.');
-      if (match.password && match.password !== loginPass) return setLoginError('Incorrect password. Default: "admin" or "staff".');
+      if (match.password && match.password !== loginPass) return setLoginError('Incorrect password.');
       setState((prev) => ({ ...prev, activeUserId: match.id, role: match.role }));
       setIsSignedIn(true);
       showToast(`Signed in as ${match.name} (${match.role.toUpperCase()})`);
@@ -1017,7 +1032,7 @@ export default function App() {
             </div>
             <div className="flex items-center gap-2 text-[11px] font-semibold text-emerald-300">
               <span className="w-2 h-2 rounded-full bg-[#10B981] animate-pulse" />
-              Role-Based Access &bull; PIN Protected ({securityPin})
+              Role-Based Access &bull; PIN &amp; Password Protected
             </div>
           </div>
 
@@ -1058,7 +1073,7 @@ export default function App() {
               </button>
             </form>
             <p className="text-[11px] text-center text-slate-400 mt-5 pt-4 border-t border-slate-100">
-              Admin PIN: <strong className="font-mono-num text-slate-600">{securityPin}</strong> &bull; UPI: <strong className="font-mono-num text-slate-600">{upiConfig?.id || 'veltrix@ybl'}</strong>
+              Delete PIN: <strong className="font-mono-num text-slate-600">{securityPin}</strong> &bull; UPI: <strong className="font-mono-num text-slate-600">{upiConfig?.id || 'veltrix@ybl'}</strong>
             </p>
           </div>
         </div>
@@ -1472,10 +1487,10 @@ export default function App() {
         dark={dark} inputCls={inputCls} showToast={showToast}
       />
 
-      {/* PIN Modal */}
+      {/* PIN / Password Verification Modal */}
       <PinModal
         open={pinDialog.open} title={pinDialog.title} message={pinDialog.message}
-        expectedPin={securityPin} dark={dark}
+        expectedPin={securityPin} expectedPassword={activeUser?.password || 'admin'} dark={dark}
         onClose={() => setPinDialog({ open: false, title: '', message: '', onConfirm: null })}
         onConfirm={() => { const cb = pinDialog.onConfirm; setPinDialog({ open: false, title: '', message: '', onConfirm: null }); cb?.(); }}
       />
@@ -3354,7 +3369,7 @@ function LedgerBookView({ ledger, setLedger, banks, fleet, trips, setTrips, dark
 }
 
 // ============================================================================
-// 8. FLEET MANAGEMENT (FULL EDIT + ENTERPRISE DROPDOWNS + SERVICE LIST)
+// 8. FLEET MANAGEMENT (FULL EDIT + DELETE BESIDE EDIT + SERVICE LIST)
 // ============================================================================
 function FleetView({ fleet, setFleet, drivers, setDrivers, docs, setDocs, maintLogs, setMaintLogs, trips, setLedger, banks, setBanks, isAdmin, dark, cardCls, headingText, mutedText, inputCls, askPin, showToast }) {
   const [tab, setTab] = useState('vehicles');
@@ -3604,13 +3619,24 @@ function FleetView({ fleet, setFleet, drivers, setDrivers, docs, setDocs, maintL
                         <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase font-mono-num ${dark ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-600'}`}>Trips: {tripCount}</span>
                         <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase font-mono-num bg-amber-500/15 text-[#D97706]">Idle: {idleHours.toFixed(1)} hrs</span>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => openEditTruck(f)}
-                        className={`mt-3 px-3 py-1.5 rounded-lg border text-[10px] font-bold uppercase inline-flex items-center gap-1.5 ${dark ? 'border-slate-700 hover:bg-slate-800 text-slate-200' : 'border-slate-200 hover:bg-slate-50 text-[#0B193C]'}`}
-                      >
-                        <Pencil className="w-3 h-3" /> Edit
-                      </button>
+                      <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openEditTruck(f)}
+                          className={`px-3 py-1.5 rounded-lg border text-[10px] font-bold uppercase inline-flex items-center gap-1.5 ${dark ? 'border-slate-700 hover:bg-slate-800 text-slate-200' : 'border-slate-200 hover:bg-slate-50 text-[#0B193C]'}`}
+                        >
+                          <Pencil className="w-3 h-3" /> Edit
+                        </button>
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            onClick={() => askPin('Delete Vehicle?', `Remove ${f.plate} from fleet?`, () => { setFleet((p) => p.filter((x) => x.id !== f.id)); showToast(`Deleted ${f.plate}`, 'danger'); })}
+                            className="px-3 py-1.5 rounded-lg border border-rose-500/30 text-[#E11D48] hover:bg-rose-500/10 text-[10px] font-bold uppercase inline-flex items-center gap-1.5"
+                          >
+                            <Trash2 className="w-3 h-3" /> Delete
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
                   <span className={`px-2.5 py-1 rounded-full text-[9px] font-extrabold uppercase whitespace-nowrap border ${
@@ -3663,6 +3689,9 @@ function FleetView({ fleet, setFleet, drivers, setDrivers, docs, setDocs, maintL
                 </div>
                 <div className="flex items-center gap-1.5">
                   <button onClick={() => openEditDriver(d)} className="p-1.5 rounded-lg border border-slate-500/20 text-slate-400 hover:text-[#0B193C]" title="Edit Driver"><Pencil className="w-3.5 h-3.5" /></button>
+                  {isAdmin && (
+                    <button onClick={() => askPin('Delete Driver?', `Remove driver ${d.name}?`, () => { setDrivers((p) => p.filter((x) => x.id !== d.id)); showToast(`Deleted ${d.name}`, 'danger'); })} className="p-1.5 rounded-lg border border-rose-500/30 text-[#E11D48] hover:bg-rose-500/10" title="Delete Driver"><Trash2 className="w-3.5 h-3.5" /></button>
+                  )}
                   <button onClick={() => setDrivers((p) => p.map((x) => (x.id === d.id ? { ...x, status: x.status === 'on-leave' ? 'available' : 'on-leave' } : x)))} className={`px-2 py-0.5 rounded text-[9px] font-bold uppercase ${d.status === 'on-trip' ? 'bg-emerald-500/15 text-[#059669]' : d.status === 'on-leave' ? 'bg-amber-500/15 text-[#D97706]' : 'bg-blue-500/15 text-blue-500'}`}>
                     {d.status}
                   </button>
@@ -3693,6 +3722,9 @@ function FleetView({ fleet, setFleet, drivers, setDrivers, docs, setDocs, maintL
                 </div>
                 <div className="flex items-center gap-2">
                   <button onClick={() => openEditDoc(doc)} className="p-1.5 rounded-lg border border-slate-500/20 text-slate-400 hover:text-[#0B193C]" title="Edit Document"><Pencil className="w-3.5 h-3.5" /></button>
+                  {isAdmin && (
+                    <button onClick={() => askPin('Delete Document?', `Remove ${doc.type} for ${doc.plate}?`, () => { setDocs((p) => p.filter((x) => x.id !== doc.id)); showToast(`Deleted ${doc.type}`, 'danger'); })} className="p-1.5 rounded-lg border border-rose-500/30 text-[#E11D48] hover:bg-rose-500/10" title="Delete Document"><Trash2 className="w-3.5 h-3.5" /></button>
+                  )}
                   <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase font-mono-num ${expired ? 'bg-rose-500/15 text-[#E11D48]' : soon ? 'bg-amber-500/15 text-[#D97706]' : 'bg-emerald-500/15 text-[#059669]'}`}>
                     {expired ? `Expired ${Math.abs(days)}d` : soon ? `Due in ${days}d` : 'Valid'}
                   </span>
@@ -4440,26 +4472,45 @@ function DriverPaymentsView({ drivers, trips, banks, setBanks, driverPayouts, se
 }
 
 // ============================================================================
-// 11. PROFILE SETTINGS & ADMIN MANAGE USERS MODAL
+// 11. PROFILE SETTINGS (WITH DELETE PIN & PASSWORD) & MANAGE USERS MODAL
 // ============================================================================
 function ProfileSettingsModal({ open, onClose, initialTab, activeUser, users, setUsers, securityPin, setSecurityPin, isAdmin, dark, inputCls, showToast }) {
   const [tab, setTab] = useState(initialTab || 'profile');
-  const [form, setForm] = useState({ ...activeUser, newPin: securityPin });
+  const [form, setForm] = useState({ ...activeUser, newPin: securityPin, newPassword: activeUser.password || '' });
+  const [showPwd, setShowPwd] = useState(false);
   const [newUser, setNewUser] = useState({ name: '', email: '', phone: '', role: 'staff', designation: 'Field Munshi', password: 'staff' });
 
   useEffect(() => {
     if (open) {
       setTab(initialTab || 'profile');
-      setForm({ ...activeUser, newPin: securityPin });
+      setForm({ ...activeUser, newPin: securityPin, newPassword: activeUser.password || '' });
+      setShowPwd(false);
     }
   }, [open, initialTab, activeUser, securityPin]);
 
   const handleSaveProfile = (e) => {
     e.preventDefault();
     const initials = (form.name || 'VT').trim().split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase();
-    setUsers((prev) => prev.map((u) => (u.id === activeUser.id ? { ...u, name: form.name, email: form.email, phone: form.phone, designation: form.designation, avatarInitials: initials } : u)));
-    if (isAdmin && /^\d{4}$/.test(form.newPin || '')) setSecurityPin(form.newPin);
-    showToast('Profile updated');
+    const updatedPassword = (form.newPassword || '').trim() || activeUser.password || 'admin';
+    setUsers((prev) =>
+      prev.map((u) =>
+        u.id === activeUser.id
+          ? {
+              ...u,
+              name: form.name,
+              email: form.email,
+              phone: form.phone,
+              designation: form.designation,
+              password: updatedPassword,
+              avatarInitials: initials
+            }
+          : u
+      )
+    );
+    if (form.newPin && /^\d{4}$/.test(form.newPin)) {
+      setSecurityPin(form.newPin);
+    }
+    showToast('Profile, Delete PIN & Password updated');
     onClose();
   };
 
@@ -4487,14 +4538,42 @@ function ProfileSettingsModal({ open, onClose, initialTab, activeUser, users, se
               <div><label className="text-[10px] font-bold uppercase text-slate-400">Email</label><input type="email" required value={form.email || ''} onChange={(e) => setForm({ ...form, email: e.target.value })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border ${inputCls}`} /></div>
               <div><label className="text-[10px] font-bold uppercase text-slate-400">Phone</label><input value={form.phone || ''} onChange={(e) => setForm({ ...form, phone: e.target.value })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-mono-num font-semibold rounded-lg border ${inputCls}`} /></div>
               <div><label className="text-[10px] font-bold uppercase text-slate-400">Designation</label><input value={form.designation || ''} onChange={(e) => setForm({ ...form, designation: e.target.value })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border ${inputCls}`} /></div>
-              {isAdmin && (
-                <div className="sm:col-span-2">
-                  <label className="text-[10px] font-bold uppercase text-[#059669]">Admin Delete PIN (4 digits)</label>
-                  <input maxLength={4} value={form.newPin || ''} onChange={(e) => setForm({ ...form, newPin: e.target.value.replace(/\D/g, '').slice(0, 4) })} className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-mono-num font-bold tracking-widest rounded-lg border ${inputCls}`} />
+
+              <div className="sm:col-span-2 pt-2 border-t border-slate-500/15 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="text-[10px] font-bold uppercase text-[#059669]">Delete Security PIN (4 digits)</label>
+                  <input
+                    maxLength={4}
+                    inputMode="numeric"
+                    value={form.newPin || ''}
+                    onChange={(e) => setForm({ ...form, newPin: e.target.value.replace(/\D/g, '').slice(0, 4) })}
+                    placeholder="e.g. 9973"
+                    className={`w-full mt-0.5 px-2.5 py-1.5 text-xs font-mono-num font-bold tracking-widest rounded-lg border ${inputCls}`}
+                  />
                 </div>
-              )}
+                <div>
+                  <label className="text-[10px] font-bold uppercase text-[#2563EB]">Account / Delete Password</label>
+                  <div className="relative mt-0.5">
+                    <input
+                      type={showPwd ? 'text' : 'password'}
+                      value={form.newPassword || ''}
+                      onChange={(e) => setForm({ ...form, newPassword: e.target.value })}
+                      placeholder="Set login & delete password"
+                      className={`w-full pl-2.5 pr-8 py-1.5 text-xs font-semibold rounded-lg border ${inputCls}`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPwd((s) => !s)}
+                      className="absolute right-2 top-1.5 text-slate-400 hover:text-slate-600"
+                    >
+                      {showPwd ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    </button>
+                  </div>
+                </div>
+              </div>
             </div>
-            <button type="submit" className="w-full py-2 rounded-lg bg-[#0B193C] text-white text-xs font-bold uppercase">Save Profile Changes</button>
+            <p className="text-[10px] text-slate-400">You can use either your 4-digit Delete PIN or your Account Password to confirm deleting any record across the site.</p>
+            <button type="submit" className="w-full py-2.5 rounded-lg bg-[#0B193C] text-white text-xs font-bold uppercase">Save Profile &amp; Security</button>
           </form>
         ) : (
           <div className="space-y-3">
