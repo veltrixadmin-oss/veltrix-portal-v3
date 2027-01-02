@@ -738,7 +738,8 @@ export default function App() {
           fleetRes,
           driversRes,
           docsRes,
-          payoutsRes
+          payoutsRes,
+          usersRes
         ] = await Promise.all([
           supabase.from('trips').select('*'),
           supabase.from('ledger').select('*'),
@@ -746,7 +747,8 @@ export default function App() {
           supabase.from('fleet').select('*'),
           supabase.from('drivers').select('*'),
           supabase.from('documents').select('*'),
-          supabase.from('driver_payouts').select('*')
+          supabase.from('driver_payouts').select('*'),
+          supabase.from('portal_users').select('*')
         ]);
 
         if (cancelled) return;
@@ -843,6 +845,20 @@ export default function App() {
             }));
           }
 
+          if (!usersRes.error && Array.isArray(usersRes.data) && usersRes.data.length > 0) {
+            next.users = usersRes.data.map((u) => ({
+              id: u.id,
+              name: u.name,
+              email: u.email,
+              password: u.password,
+              role: u.role,
+              phone: u.phone || '',
+              designation: u.designation || '',
+              avatarInitials: u.avatar_initials || (u.name || 'VT').slice(0, 2).toUpperCase(),
+              active: u.active !== false
+            }));
+          }
+
           return next;
         });
       } catch (err) {
@@ -900,21 +916,13 @@ export default function App() {
     setToast({ msg, type });
     setTimeout(() => setToast(null), 3000);
   };
-  const askPin = (title, message, onConfirm) => setPinDialog({ open: true, title, message, onConfirm });
-
-  useEffect(() => {
-    const onKey = (e) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setCmdOpen((o) => !o);
-        setCmdQuery('');
-      }
-      if (e.key === 'Escape') {
-        setCmdOpen(false);
-        setNotifOpen(false);
-        setProfileOpen(false);
-      }
-    };
+  const askPin = (title, message, onConfirm) => {
+    if (!isAdmin) {
+      showToast('Admin authority required to delete records', 'danger');
+      return;
+    }
+    setPinDialog({ open: true, title, message, onConfirm });
+  };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
@@ -1072,9 +1080,6 @@ export default function App() {
                 <LogIn className="w-4 h-4" /> Sign In to Portal
               </button>
             </form>
-            <p className="text-[11px] text-center text-slate-400 mt-5 pt-4 border-t border-slate-100">
-              Delete PIN: <strong className="font-mono-num text-slate-600">{securityPin}</strong> &bull; UPI: <strong className="font-mono-num text-slate-600">{upiConfig?.id || 'veltrix@ybl'}</strong>
-            </p>
           </div>
         </div>
       </div>
@@ -1533,6 +1538,7 @@ function BankAndUpiDrawer({ open, onClose, banks, setBanks, upiConfig, setUpiCon
 
   const handleSaveBank = (e) => {
     e.preventDefault();
+    if (!isAdmin) return showToast('Only Admin can modify bank details', 'danger');
     const ac = bankForm.accountNo.replace(/\s+/g, '');
     const payload = {
       name: bankForm.name.trim(),
@@ -1553,6 +1559,7 @@ function BankAndUpiDrawer({ open, onClose, banks, setBanks, upiConfig, setUpiCon
   };
 
   const handleEditBank = (b) => {
+    if (!isAdmin) return showToast('Only Admin can edit bank details', 'danger');
     setEditingBankId(b.id);
     setBankForm({
       name: b.name || '',
@@ -1564,6 +1571,7 @@ function BankAndUpiDrawer({ open, onClose, banks, setBanks, upiConfig, setUpiCon
   };
 
   const handleQrUpload = (e) => {
+    if (!isAdmin) return;
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
@@ -1577,6 +1585,7 @@ function BankAndUpiDrawer({ open, onClose, banks, setBanks, upiConfig, setUpiCon
 
   const handleSaveUpi = (e) => {
     e.preventDefault();
+    if (!isAdmin) return showToast('Only Admin can update UPI ID & QR', 'danger');
     setUpiConfig({ id: upiIdInput.trim() || 'veltrix@ybl', qrDataUrl: upiQrPreview });
     showToast('UPI ID & QR saved');
   };
@@ -1627,12 +1636,12 @@ function BankAndUpiDrawer({ open, onClose, banks, setBanks, upiConfig, setUpiCon
                         </div>
                         <div className="text-right">
                           <div className="text-sm font-mono-num font-bold text-[#059669]">{inr(b.balance)}</div>
-                          <div className="flex items-center justify-end gap-1 mt-1">
-                            <button onClick={() => handleEditBank(b)} className="p-1 rounded border border-slate-500/20 text-slate-400 hover:text-[#0B193C]" title="Edit Bank"><Pencil className="w-3 h-3" /></button>
-                            {isAdmin && (
+                          {isAdmin && (
+                            <div className="flex items-center justify-end gap-1 mt-1">
+                              <button onClick={() => handleEditBank(b)} className="p-1 rounded border border-slate-500/20 text-slate-400 hover:text-[#0B193C]" title="Edit Bank"><Pencil className="w-3 h-3" /></button>
                               <button onClick={() => askPin('Delete Bank?', `Remove ${b.name}?`, () => { setBanks((prev) => prev.filter((x) => x.id !== b.id)); showToast('Bank removed', 'danger'); })} className="p-1 rounded border border-rose-500/20 text-[#E11D48]" title="Delete Bank"><Trash2 className="w-3 h-3" /></button>
-                            )}
-                          </div>
+                            </div>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -1640,37 +1649,44 @@ function BankAndUpiDrawer({ open, onClose, banks, setBanks, upiConfig, setUpiCon
                 )}
               </div>
 
-              <form onSubmit={handleSaveBank} className={`p-3.5 rounded-xl border space-y-2.5 ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-slate-50 border-slate-200'}`}>
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold uppercase tracking-wider">{editingBankId ? 'Edit Bank Account' : 'Add New Bank Account'}</span>
-                  {editingBankId && <button type="button" onClick={resetBankForm} className="text-[10px] font-bold text-[#E11D48]">Cancel Edit</button>}
-                </div>
-                <div>
-                  <label className={fieldLabel}>Bank Name</label>
-                  <input required value={bankForm.name} onChange={(e) => setBankForm({ ...bankForm, name: e.target.value })} placeholder="e.g. HDFC Bank / SBI" className={fieldInput} />
-                </div>
-                <div>
-                  <label className={fieldLabel}>Account Number</label>
-                  <input required value={bankForm.accountNo} onChange={(e) => setBankForm({ ...bankForm, accountNo: e.target.value })} placeholder="Full Account Number" className={`font-mono-num ${fieldInput}`} />
-                </div>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div>
-                    <label className={fieldLabel}>IFSC Code</label>
-                    <input value={bankForm.ifsc} onChange={(e) => setBankForm({ ...bankForm, ifsc: e.target.value })} placeholder="HDFC0001234" className={`font-mono-num uppercase ${fieldInput}`} />
+              {isAdmin ? (
+                <form onSubmit={handleSaveBank} className={`p-3.5 rounded-xl border space-y-2.5 ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-slate-50 border-slate-200'}`}>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold uppercase tracking-wider">{editingBankId ? 'Edit Bank Account' : 'Add New Bank Account'}</span>
+                    {editingBankId && <button type="button" onClick={resetBankForm} className="text-[10px] font-bold text-[#E11D48]">Cancel Edit</button>}
                   </div>
                   <div>
-                    <label className={fieldLabel}>Branch</label>
-                    <input value={bankForm.branch} onChange={(e) => setBankForm({ ...bankForm, branch: e.target.value })} placeholder="Branch Name" className={fieldInput} />
+                    <label className={fieldLabel}>Bank Name</label>
+                    <input required value={bankForm.name} onChange={(e) => setBankForm({ ...bankForm, name: e.target.value })} placeholder="e.g. HDFC Bank / SBI" className={fieldInput} />
                   </div>
+                  <div>
+                    <label className={fieldLabel}>Account Number</label>
+                    <input required value={bankForm.accountNo} onChange={(e) => setBankForm({ ...bankForm, accountNo: e.target.value })} placeholder="Full Account Number" className={`font-mono-num ${fieldInput}`} />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label className={fieldLabel}>IFSC Code</label>
+                      <input value={bankForm.ifsc} onChange={(e) => setBankForm({ ...bankForm, ifsc: e.target.value })} placeholder="HDFC0001234" className={`font-mono-num uppercase ${fieldInput}`} />
+                    </div>
+                    <div>
+                      <label className={fieldLabel}>Branch</label>
+                      <input value={bankForm.branch} onChange={(e) => setBankForm({ ...bankForm, branch: e.target.value })} placeholder="Branch Name" className={fieldInput} />
+                    </div>
+                  </div>
+                  <div>
+                    <label className={fieldLabel}>Balance (₹)</label>
+                    <input type="number" required value={bankForm.balance} onChange={(e) => setBankForm({ ...bankForm, balance: e.target.value })} placeholder="0" className={`font-mono-num ${fieldInput}`} />
+                  </div>
+                  <button type="submit" className="w-full py-2.5 rounded-xl bg-[#0B193C] text-white text-xs font-bold uppercase tracking-wider">
+                    {editingBankId ? 'Update Bank Details' : 'Save Bank Account'}
+                  </button>
+                </form>
+              ) : (
+                <div className="p-3 rounded-xl border border-amber-500/30 bg-amber-500/10 text-xs font-semibold text-[#D97706] flex items-center gap-2">
+                  <Lock className="w-4 h-4 shrink-0" />
+                  <span>Only Admin can add, edit, or delete bank accounts.</span>
                 </div>
-                <div>
-                  <label className={fieldLabel}>Balance (₹)</label>
-                  <input type="number" required value={bankForm.balance} onChange={(e) => setBankForm({ ...bankForm, balance: e.target.value })} placeholder="0" className={`font-mono-num ${fieldInput}`} />
-                </div>
-                <button type="submit" className="w-full py-2.5 rounded-xl bg-[#0B193C] text-white text-xs font-bold uppercase tracking-wider">
-                  {editingBankId ? 'Update Bank Details' : 'Save Bank Account'}
-                </button>
-              </form>
+              )}
             </>
           ) : (
             <form onSubmit={handleSaveUpi} className="space-y-4">
@@ -1700,7 +1716,7 @@ function BankAndUpiDrawer({ open, onClose, banks, setBanks, upiConfig, setUpiCon
               <div>
                 <label className={fieldLabel}>UPI ID</label>
                 <div className="flex gap-2">
-                  <input required value={upiIdInput} onChange={(e) => setUpiIdInput(e.target.value)} placeholder="veltrix@ybl" className={`font-mono-num ${fieldInput}`} />
+                  <input required disabled={!isAdmin} value={upiIdInput} onChange={(e) => setUpiIdInput(e.target.value)} placeholder="veltrix@ybl" className={`font-mono-num ${fieldInput} ${!isAdmin ? 'opacity-65 cursor-not-allowed' : ''}`} />
                   <button
                     type="button"
                     onClick={() => {
@@ -1716,23 +1732,32 @@ function BankAndUpiDrawer({ open, onClose, banks, setBanks, upiConfig, setUpiCon
                 </div>
               </div>
 
-              <div>
-                <label className={fieldLabel}>Upload QR Code Image</label>
-                <label className={`w-full py-2.5 px-3 rounded-xl border border-dashed cursor-pointer flex items-center justify-center gap-2 text-xs font-bold ${dark ? 'border-slate-700 bg-[#070D19] hover:border-emerald-500' : 'border-slate-300 bg-slate-50 hover:border-[#0B193C]'}`}>
-                  <Upload className="w-4 h-4 text-[#059669]" />
-                  <span>{upiQrPreview ? 'Change Uploaded QR Image' : 'Choose QR Image (PNG / JPG)'}</span>
-                  <input type="file" accept="image/*" onChange={handleQrUpload} className="hidden" />
-                </label>
-                {upiQrPreview && (
-                  <button type="button" onClick={() => setUpiQrPreview('')} className="text-[11px] font-semibold text-[#E11D48] mt-1.5 hover:underline">
-                    Remove uploaded QR (use default)
-                  </button>
-                )}
-              </div>
+              {isAdmin ? (
+                <>
+                  <div>
+                    <label className={fieldLabel}>Upload QR Code Image</label>
+                    <label className={`w-full py-2.5 px-3 rounded-xl border border-dashed cursor-pointer flex items-center justify-center gap-2 text-xs font-bold ${dark ? 'border-slate-700 bg-[#070D19] hover:border-emerald-500' : 'border-slate-300 bg-slate-50 hover:border-[#0B193C]'}`}>
+                      <Upload className="w-4 h-4 text-[#059669]" />
+                      <span>{upiQrPreview ? 'Change Uploaded QR Image' : 'Choose QR Image (PNG / JPG)'}</span>
+                      <input type="file" accept="image/*" onChange={handleQrUpload} className="hidden" />
+                    </label>
+                    {upiQrPreview && (
+                      <button type="button" onClick={() => setUpiQrPreview('')} className="text-[11px] font-semibold text-[#E11D48] mt-1.5 hover:underline">
+                        Remove uploaded QR (use default)
+                      </button>
+                    )}
+                  </div>
 
-              <button type="submit" className="w-full py-3 rounded-xl bg-[#059669] hover:bg-emerald-700 text-white text-xs font-bold uppercase tracking-wider">
-                Save UPI ID &amp; QR
-              </button>
+                  <button type="submit" className="w-full py-3 rounded-xl bg-[#059669] hover:bg-emerald-700 text-white text-xs font-bold uppercase tracking-wider">
+                    Save UPI ID &amp; QR
+                  </button>
+                </>
+              ) : (
+                <div className="p-3 rounded-xl border border-amber-500/30 bg-amber-500/10 text-xs font-semibold text-[#D97706] flex items-center gap-2">
+                  <Lock className="w-4 h-4 shrink-0" />
+                  <span>Only Admin can edit the UPI ID or upload a QR code.</span>
+                </div>
+              )}
             </form>
           )}
         </div>
@@ -3170,12 +3195,14 @@ function ExpensesView({ banks, setBanks, fleet, ledger, setLedger, trips, setTri
             >
               {copiedUpi ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />} Copy
             </button>
-            <button
-              onClick={() => { setQrOpen(false); openBankDrawer(); }}
-              className="py-2.5 rounded-xl bg-[#0B193C] text-white text-xs font-bold uppercase"
-            >
-              Edit UPI
-            </button>
+            {isAdmin && (
+              <button
+                onClick={() => { setQrOpen(false); openBankDrawer(); }}
+                className="py-2.5 rounded-xl bg-[#0B193C] text-white text-xs font-bold uppercase"
+              >
+                Edit UPI
+              </button>
+            )}
           </div>
         </div>
       </Modal>
