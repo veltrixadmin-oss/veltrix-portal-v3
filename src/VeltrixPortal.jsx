@@ -902,7 +902,7 @@ export default function App() {
   const [activeView, setActiveView] = useState('dashboard');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [isSignedIn, setIsSignedIn] = useState(() => {
+  const [isSignedIn, setIsSignedIn] = useState(() => {   try {     return localStorage.getItem(AUTH_STORAGE_KEY) === 'true';   } catch {     return false;   } });  useEffect(() => {   try {     if (isSignedIn) {       localStorage.setItem(AUTH_STORAGE_KEY, 'true');     } else {       localStorage.removeItem(AUTH_STORAGE_KEY);     }   } catch {} }, [isSignedIn]); = useState(() => {
   try {
     return localStorage.getItem(AUTH_STORAGE_KEY) === 'true';
   } catch {
