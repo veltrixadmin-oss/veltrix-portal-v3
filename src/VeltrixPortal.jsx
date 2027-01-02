@@ -162,6 +162,17 @@ const INITIAL_USERS = [
     designation: 'Managing Director',
     avatarInitials: 'GK',
     active: true
+  },
+  {
+    id: 'U-STAFF',
+    name: 'Anand Kumar',
+    email: 'anand0707kr@gmail.com',
+    password: 'anand0707',
+    role: 'staff',
+    phone: '+91 6200787656',
+    designation: 'Executive Director',
+    avatarInitials: 'AK',
+    active: true
   }
 ];
 
@@ -1041,8 +1052,9 @@ export default function App() {
         pool.find((u) => String(u.email || '').trim().toLowerCase() === emailInput) ||
         INITIAL_USERS.find((u) => String(u.email || '').trim().toLowerCase() === emailInput);
       if (!match) {
+        const emails = pool.map((u) => u.email).filter(Boolean).join(', ');
         return setLoginError(
-          `Account not found (${pool.length} account(s) loaded${supabaseErrMsg ? `, DB: ${supabaseErrMsg}` : ''}).`
+          `Account not found (${pool.length} account(s) loaded: ${emails || 'none'}${supabaseErrMsg ? `, DB: ${supabaseErrMsg}` : ''}).`
         );
       }
       const storedPass = String(match.password ?? '').trim();
