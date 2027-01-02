@@ -163,6 +163,17 @@ const INITIAL_USERS = [
     active: true
   },
   {
+    id: 'U-ADMIN-GMAIL',
+    name: 'Veltrix Admin',
+    email: 'veltrixadmin@gmail.com',
+    password: 'admin',
+    role: 'admin',
+    phone: '+91 98261 00412',
+    designation: 'Administrator',
+    avatarInitials: 'VA',
+    active: true
+  },
+  {
     id: 'U-STAFF',
     name: 'Ramesh Munshi',
     email: 'staff@veltrixgroup.in',
@@ -923,6 +934,20 @@ export default function App() {
     }
     setPinDialog({ open: true, title, message, onConfirm });
   };
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCmdOpen((o) => !o);
+        setCmdQuery('');
+      }
+      if (e.key === 'Escape') {
+        setCmdOpen(false);
+        setNotifOpen(false);
+        setProfileOpen(false);
+      }
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
@@ -1001,7 +1026,7 @@ export default function App() {
       e.preventDefault();
       setLoginError('');
       const match = users.find((u) => u.email.toLowerCase() === loginEmail.trim().toLowerCase());
-      if (!match) return setLoginError('Account not found. Use admin@veltrixgroup.in or staff@veltrixgroup.in.');
+      if (!match) return setLoginError('Account not found. Please check your email address.');
       if (match.password && match.password !== loginPass) return setLoginError('Incorrect password.');
       setState((prev) => ({ ...prev, activeUserId: match.id, role: match.role }));
       setIsSignedIn(true);
