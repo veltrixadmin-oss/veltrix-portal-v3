@@ -1009,7 +1009,11 @@ export default function App() {
 
       // Always fetch latest users from Supabase portal_users on sign-in
       try {
-        if (supabase && import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_ANON_KEY) {
+        const rawUrl = String(import.meta.env.VITE_SUPABASE_URL || '').trim();
+        const anonKey = String(import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
+        const isValidSupabaseUrl = /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(rawUrl);
+
+        if (supabase && isValidSupabaseUrl && anonKey) {
           const { data, error } = await supabase.from('portal_users').select('*');
           if (error) {
             supabaseErrMsg = error.message || 'Supabase query failed';
@@ -1033,13 +1037,19 @@ export default function App() {
       }
 
       const pool = dbUsers || users;
-      const match = pool.find((u) => String(u.email || '').trim().toLowerCase() === emailInput);
-      if (!match) return setLoginError('Account not found. Please check your email address.');
+      const match =
+        pool.find((u) => String(u.email || '').trim().toLowerCase() === emailInput) ||
+        INITIAL_USERS.find((u) => String(u.email || '').trim().toLowerCase() === emailInput);
+      if (!match) {
+        return setLoginError(
+          `Account not found (${pool.length} account(s) loaded${supabaseErrMsg ? `, DB: ${supabaseErrMsg}` : ''}).`
+        );
+      }
       const storedPass = String(match.password ?? '').trim();
       const enteredPass = String(loginPass ?? '').trim();
       if (storedPass && storedPass !== enteredPass) {
         return setLoginError(
-          `Incorrect password for ${match.email} (saved length: ${storedPass.length}, entered: ${enteredPass.length}${supabaseErrMsg ? `, DB: ${supabaseErrMsg}` : ''}).`
+          `Incorrect password for ${match.email}${supabaseErrMsg ? ` (DB notice: ${supabaseErrMsg})` : ''}.`
         );
       }
       setState((prev) => ({ ...prev, activeUserId: match.id, role: match.role }));
