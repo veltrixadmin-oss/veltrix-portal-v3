@@ -252,7 +252,7 @@ const PORTAL_STYLES = `
 `;
 
 // ============================================================================
-// 2. REUSABLE MODAL, PIN VERIFICATION & WIDER CALENDAR PICKER
+// 2. REUSABLE MODAL, PIN VERIFICATION, CALENDAR PICKER & ENTERPRISE DROPDOWN
 // ============================================================================
 const Modal = ({ open, onClose, title, subtitle, maxWidth = 'max-w-lg', dark, children }) => {
   if (!open) return null;
@@ -418,10 +418,10 @@ const DatePickerField = ({ value, onChange, dark, inputCls, compact = false }) =
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className={`w-full ${compact ? 'px-2 py-1.5 text-xs' : 'px-3 py-2.5 text-sm'} font-mono-num font-semibold rounded-xl border flex items-center justify-between gap-1.5 transition focus:outline-none focus:ring-2 focus:ring-[#059669]/30 ${inputCls}`}
+        className={`w-full ${compact ? 'px-2 py-1.5 text-xs' : 'px-3 py-2.5 text-sm'} font-mono-num font-semibold rounded-xl border flex items-center justify-between gap-1.5 transition focus:outline-none focus:ring-2 focus:ring-[#2563EB]/30 ${inputCls}`}
       >
         <span className="truncate">{value ? formatDateShort(value) : 'Select date'}</span>
-        <ChevronDown className={`w-3.5 h-3.5 shrink-0 text-[#059669] transition-transform ${open ? 'rotate-180' : ''}`} />
+        <ChevronDown className={`w-3.5 h-3.5 shrink-0 text-[#2563EB] transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
 
       {open && (
@@ -478,9 +478,9 @@ const DatePickerField = ({ value, onChange, dark, inputCls, compact = false }) =
                   onClick={() => selectIso(iso)}
                   className={`h-9 rounded-lg font-mono-num font-semibold transition ${
                     selected
-                      ? 'bg-[#059669] text-white font-extrabold shadow-sm'
+                      ? 'bg-[#2563EB] text-white font-extrabold shadow-sm'
                       : isToday
-                      ? 'ring-1 ring-[#059669] text-[#059669] font-bold'
+                      ? 'ring-1 ring-[#2563EB] text-[#2563EB] font-bold'
                       : dark
                       ? 'hover:bg-slate-800 text-slate-200'
                       : 'hover:bg-slate-100 text-[#0B193C]'
@@ -496,7 +496,7 @@ const DatePickerField = ({ value, onChange, dark, inputCls, compact = false }) =
             <button
               type="button"
               onClick={() => selectIso(todayIso)}
-              className="font-bold text-[#059669] hover:underline"
+              className="font-bold text-[#2563EB] hover:underline"
             >
               Today ({formatDateShort(todayIso)})
             </button>
@@ -507,6 +507,185 @@ const DatePickerField = ({ value, onChange, dark, inputCls, compact = false }) =
             >
               Close
             </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+// Enterprise-level SelectDropdown: Navy Blue, Graphite, White & Electric Blue
+const SelectDropdown = ({
+  value,
+  onChange,
+  options = [],
+  placeholder = 'Select option',
+  searchable = false,
+  searchPlaceholder = 'Search options...',
+  icon: LeftIcon = null,
+  disabled = false,
+  dark = false,
+  compact = false,
+  className = ''
+}) => {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const ref = useRef(null);
+
+  const normalized = useMemo(
+    () => options.map((opt) => (typeof opt === 'string' ? { value: opt, label: opt } : opt)),
+    [options]
+  );
+
+  const selected = normalized.find((o) => o.value === value);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return normalized;
+    return normalized.filter(
+      (o) =>
+        String(o.label || '').toLowerCase().includes(q) ||
+        String(o.sublabel || '').toLowerCase().includes(q) ||
+        String(o.value || '').toLowerCase().includes(q)
+    );
+  }, [normalized, query]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onOutside = (e) => {
+      if (ref.current && !ref.current.contains(e.target)) {
+        setOpen(false);
+        setQuery('');
+      }
+    };
+    document.addEventListener('mousedown', onOutside);
+    return () => document.removeEventListener('mousedown', onOutside);
+  }, [open]);
+
+  const autoSearch = searchable || normalized.length > 6;
+
+  return (
+    <div ref={ref} className={`relative w-full ${className}`}>
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={() => !disabled && setOpen((o) => !o)}
+        className={`w-full ${compact ? 'px-2.5 py-1.5 text-xs rounded-lg' : 'px-3 py-2.5 text-sm rounded-xl'} border flex items-center justify-between gap-2 text-left transition-all duration-150 focus:outline-none ${
+          disabled
+            ? 'opacity-50 cursor-not-allowed bg-slate-100 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-400'
+            : open
+            ? dark
+              ? 'bg-[#0F172A] border-[#2563EB] ring-2 ring-[#2563EB]/25 text-white shadow-sm'
+              : 'bg-white border-[#2563EB] ring-2 ring-[#2563EB]/20 text-[#0B193C] shadow-sm'
+            : dark
+            ? 'bg-[#070D19] border-[#1E293B] text-slate-100 hover:border-[#334155]'
+            : 'bg-white border-slate-200 text-[#0B193C] hover:border-slate-300 shadow-[0_1px_2px_rgba(11,25,60,0.04)]'
+        }`}
+      >
+        <span className="flex items-center gap-2 min-w-0">
+          {LeftIcon && <LeftIcon className={`w-4 h-4 shrink-0 ${open ? 'text-[#2563EB]' : 'text-slate-400'}`} />}
+          <span className={`truncate font-semibold ${!selected ? 'text-slate-400 font-medium' : ''}`}>
+            {selected ? selected.label : placeholder}
+          </span>
+        </span>
+        <ChevronDown
+          className={`w-4 h-4 shrink-0 transition-transform duration-150 ${
+            open ? 'rotate-180 text-[#2563EB]' : 'text-slate-400'
+          }`}
+        />
+      </button>
+
+      {open && (
+        <div
+          className={`vt-modal-enter absolute left-0 right-0 mt-1.5 min-w-[200px] rounded-2xl border shadow-2xl z-[145] overflow-hidden ${
+            dark
+              ? 'bg-[#0F172A] border-[#1E293B] text-slate-100 shadow-black/60'
+              : 'bg-white border-slate-200 text-[#0B193C] shadow-[0_18px_40px_rgba(11,25,60,0.16)]'
+          }`}
+        >
+          {autoSearch && (
+            <div className={`p-2 border-b ${dark ? 'border-[#1E293B] bg-[#070D19]/70' : 'border-slate-100 bg-slate-50/80'}`}>
+              <div className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl border ${dark ? 'bg-[#0F172A] border-[#1E293B]' : 'bg-white border-slate-200'}`}>
+                <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                <input
+                  autoFocus
+                  type="text"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder={searchPlaceholder}
+                  className="w-full bg-transparent text-xs font-medium focus:outline-none placeholder-slate-400"
+                />
+                {query && (
+                  <button type="button" onClick={() => setQuery('')} className="text-slate-400 hover:text-slate-600">
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          <div className="vt-scroll max-h-60 overflow-y-auto divide-y divide-slate-500/10 p-1.5">
+            {filtered.length === 0 ? (
+              <div className="py-5 text-center text-xs font-medium text-slate-400">No matching options</div>
+            ) : (
+              filtered.map((opt) => {
+                const isSelected = opt.value === value;
+                const OptIcon = opt.icon;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    disabled={opt.disabled}
+                    onClick={() => {
+                      if (opt.disabled) return;
+                      onChange(opt.value);
+                      setOpen(false);
+                      setQuery('');
+                    }}
+                    className={`w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-left transition-all duration-150 ${
+                      opt.disabled
+                        ? 'opacity-45 cursor-not-allowed'
+                        : isSelected
+                        ? dark
+                          ? 'bg-[#2563EB]/20 border border-[#2563EB] text-white'
+                          : 'bg-[#EFF6FF] border border-[#2563EB] text-[#0B193C]'
+                        : dark
+                        ? 'border border-transparent hover:bg-slate-800/80 text-slate-200'
+                        : 'border border-transparent hover:bg-slate-50 text-[#0B193C]'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      {OptIcon && (
+                        <OptIcon
+                          className={`w-4 h-4 shrink-0 ${
+                            isSelected ? 'text-[#2563EB]' : 'text-slate-400'
+                          }`}
+                        />
+                      )}
+                      <span className="min-w-0">
+                        <span className={`block text-xs truncate ${isSelected ? 'font-bold' : 'font-semibold'}`}>
+                          {opt.label}
+                        </span>
+                        {opt.sublabel && (
+                          <span className="block text-[10px] text-slate-400 truncate mt-0.5">{opt.sublabel}</span>
+                        )}
+                      </span>
+                    </span>
+                    <span
+                      className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 transition-all ${
+                        isSelected
+                          ? 'bg-[#2563EB] text-white scale-100'
+                          : dark
+                          ? 'border border-slate-700'
+                          : 'border border-slate-300'
+                      }`}
+                    >
+                      {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
+                    </span>
+                  </button>
+                );
+              })
+            )}
           </div>
         </div>
       )}
@@ -1388,7 +1567,7 @@ function BankAndUpiDrawer({ open, onClose, banks, setBanks, upiConfig, setUpiCon
   };
 
   const fieldLabel = 'block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1';
-  const fieldInput = `w-full px-3 py-2 text-xs font-semibold rounded-xl border focus:outline-none focus:ring-2 focus:ring-[#0B193C]/20 ${inputCls}`;
+  const fieldInput = `w-full px-3 py-2 text-xs font-semibold rounded-xl border focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 ${inputCls}`;
 
   const node = (
     <div className="fixed inset-0 z-[105] flex justify-end bg-[#060E24]/65 backdrop-blur-xs" onClick={(e) => e.target === e.currentTarget && onClose()}>
@@ -1666,9 +1845,14 @@ function DashboardView({ trips, setTrips, fleet, banks, docs, isAdmin, dark, car
             ))}
           </div>
           {filterMode === 'month' && (
-            <select value={selectedMonth} onChange={(e) => setSelectedMonth(e.target.value)} className={`vt-select h-8 px-2.5 rounded-lg border text-[11px] font-semibold ${dark ? 'bg-[#070D19] border-[#1E293B] text-white' : 'bg-white border-[#E2E8F0] text-[#0B193C]'}`}>
-              {months.map((m) => <option key={m} value={m}>{getMonthLabel(m)}</option>)}
-            </select>
+            <SelectDropdown
+              compact
+              value={selectedMonth}
+              onChange={setSelectedMonth}
+              options={months.map((m) => ({ value: m, label: getMonthLabel(m) }))}
+              dark={dark}
+              className="w-36"
+            />
           )}
           <button onClick={() => { downloadCSV('veltrix-report.csv', ['TripID', 'Date', 'Plate', 'Client', 'Fare', 'Expense', 'Profit'], filteredTrips.map((t) => [t.id, t.date, t.plate, t.client, t.totalFare, getTripTotalExp(t), t.totalFare - getTripTotalExp(t)])); showToast('Report CSV exported'); }} className={`h-8 px-2.5 rounded-lg border text-[11px] font-semibold flex items-center gap-1.5 ${dark ? 'bg-[#070D19] border-[#1E293B] text-slate-200' : 'bg-white border-[#E2E8F0] text-[#0B193C]'}`}>
             <Download className="w-3.5 h-3.5" /> CSV
@@ -2113,16 +2297,14 @@ function TripsView({ trips, setTrips, fleet, setLedger, banks, setBanks, isAdmin
               </button>
             ))}
           </div>
-          <select
+          <SelectDropdown
+            compact
             value={monthFilter}
-            onChange={(e) => setMonthFilter(e.target.value)}
-            className={`vt-select h-8 px-2.5 rounded-xl border text-xs font-semibold ${inputCls}`}
-          >
-            <option value="all">All Months</option>
-            {months.map((m) => (
-              <option key={m} value={m}>{getMonthLabel(m)}</option>
-            ))}
-          </select>
+            onChange={setMonthFilter}
+            options={[{ value: 'all', label: 'All Months' }, ...months.map((m) => ({ value: m, label: getMonthLabel(m) }))]}
+            dark={dark}
+            className="w-36"
+          />
         </div>
       </div>
 
@@ -2140,17 +2322,13 @@ function TripsView({ trips, setTrips, fleet, setLedger, banks, setBanks, isAdmin
               <div key={t.id} className={`rounded-xl border border-l-[3px] ${isPaid ? 'border-l-[#059669]' : 'border-l-[#D97706]'} p-2.5 space-y-2 ${cardCls}`}>
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0 leading-tight">
-                    {/* Trip ID above Vehicle No. */}
                     <div className="flex flex-wrap items-center gap-1.5 mb-0.5">
                       <span className={`px-1.5 py-0.5 rounded text-[9px] font-mono-num font-bold border ${dark ? 'bg-slate-800 border-slate-700' : 'bg-[#F8FAFC] border-[#E2E8F0]'}`}>{t.id}</span>
                       <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${t.status === 'ongoing' ? 'bg-blue-500/15 text-blue-500' : 'bg-[#059669] text-white'}`}>{t.status}</span>
                       {isPaid && <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-500/15 text-[#059669]">PAID</span>}
                     </div>
-                    {/* Vehicle No. */}
                     <h3 className="font-mono-num text-sm font-extrabold">{t.plate}</h3>
-                    {/* Challan No. below Vehicle No. (no # mark) */}
                     <div className={`text-[11px] font-mono-num font-semibold ${mutedText}`}>Challan no.: {t.challanNo || '—'}</div>
-                    {/* Client & Material below Challan No. */}
                     <div className={`text-[11px] font-medium truncate ${mutedText}`}>{t.client} &bull; {t.material}</div>
                   </div>
                   <div className="text-right shrink-0">
@@ -2236,28 +2414,26 @@ function TripsView({ trips, setTrips, fleet, setLedger, banks, setBanks, isAdmin
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">TRUCK PLATE NO (FROM FLEET)</label>
-              <select
-                required
+              <SelectDropdown
                 value={form.plate}
-                onChange={(e) => setForm({ ...form, plate: e.target.value })}
-                className={`vt-select w-full px-3 py-2.5 text-sm font-mono-num font-semibold rounded-xl border focus:outline-none focus:border-[#0B193C] ${inputCls}`}
-              >
-                <option value="">Select Vehicle</option>
-                {fleetPlates.map((p) => (
-                  <option key={p} value={p}>{p}</option>
-                ))}
-              </select>
+                onChange={(val) => setForm({ ...form, plate: val })}
+                options={fleet.map((f) => ({ value: f.plate, label: f.plate, sublabel: f.model || f.driver, icon: Truck }))}
+                placeholder="Select Vehicle"
+                icon={Truck}
+                dark={dark}
+              />
             </div>
             <div>
               <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">STATUS</label>
-              <select
+              <SelectDropdown
                 value={form.status}
-                onChange={(e) => setForm({ ...form, status: e.target.value })}
-                className={`vt-select w-full px-3 py-2.5 text-sm font-semibold rounded-xl border focus:outline-none focus:border-[#0B193C] ${inputCls}`}
-              >
-                <option value="ongoing">In-Progress</option>
-                <option value="completed">Completed</option>
-              </select>
+                onChange={(val) => setForm({ ...form, status: val })}
+                options={[
+                  { value: 'ongoing', label: 'In-Progress', icon: Navigation },
+                  { value: 'completed', label: 'Completed', icon: CheckCircle2 }
+                ]}
+                dark={dark}
+              />
             </div>
           </div>
 
@@ -2272,7 +2448,7 @@ function TripsView({ trips, setTrips, fleet, setLedger, banks, setBanks, isAdmin
                 value={form.challanNo}
                 onChange={(e) => setForm({ ...form, challanNo: e.target.value })}
                 placeholder="e.g., 2251"
-                className={`w-full px-3 py-2.5 text-sm font-medium rounded-xl border focus:outline-none focus:border-[#0B193C] ${inputCls}`}
+                className={`w-full px-3 py-2.5 text-sm font-medium rounded-xl border focus:outline-none focus:border-[#2563EB] ${inputCls}`}
               />
             </div>
           </div>
@@ -2284,7 +2460,7 @@ function TripsView({ trips, setTrips, fleet, setLedger, banks, setBanks, isAdmin
               value={form.client}
               onChange={(e) => setForm({ ...form, client: e.target.value })}
               placeholder="Select or type party name (e.g., PRTPL)"
-              className={`w-full px-3 py-2.5 text-sm font-medium rounded-xl border focus:outline-none focus:border-[#0B193C] ${inputCls}`}
+              className={`w-full px-3 py-2.5 text-sm font-medium rounded-xl border focus:outline-none focus:border-[#2563EB] ${inputCls}`}
             />
           </div>
 
@@ -2296,7 +2472,7 @@ function TripsView({ trips, setTrips, fleet, setLedger, banks, setBanks, isAdmin
                 value={form.origin}
                 onChange={(e) => setForm({ ...form, origin: e.target.value })}
                 placeholder="Jampali"
-                className={`w-full px-3 py-2.5 text-sm font-medium rounded-xl border focus:outline-none focus:border-[#0B193C] ${inputCls}`}
+                className={`w-full px-3 py-2.5 text-sm font-medium rounded-xl border focus:outline-none focus:border-[#2563EB] ${inputCls}`}
               />
             </div>
             <div>
@@ -2306,7 +2482,7 @@ function TripsView({ trips, setTrips, fleet, setLedger, banks, setBanks, isAdmin
                 value={form.destination}
                 onChange={(e) => setForm({ ...form, destination: e.target.value })}
                 placeholder="Balco"
-                className={`w-full px-3 py-2.5 text-sm font-medium rounded-xl border focus:outline-none focus:border-[#0B193C] ${inputCls}`}
+                className={`w-full px-3 py-2.5 text-sm font-medium rounded-xl border focus:outline-none focus:border-[#2563EB] ${inputCls}`}
               />
             </div>
           </div>
@@ -2318,7 +2494,7 @@ function TripsView({ trips, setTrips, fleet, setLedger, banks, setBanks, isAdmin
               value={form.material}
               onChange={(e) => setForm({ ...form, material: e.target.value })}
               placeholder="COAL"
-              className={`w-full px-3 py-2.5 text-sm font-medium rounded-xl border focus:outline-none focus:border-[#0B193C] ${inputCls}`}
+              className={`w-full px-3 py-2.5 text-sm font-medium rounded-xl border focus:outline-none focus:border-[#2563EB] ${inputCls}`}
             />
           </div>
 
@@ -2331,7 +2507,7 @@ function TripsView({ trips, setTrips, fleet, setLedger, banks, setBanks, isAdmin
                 disabled={Boolean(editingTrip) && !isAdmin}
                 value={form.ratePerTon}
                 onChange={(e) => setForm({ ...form, ratePerTon: e.target.value })}
-                className={`w-full px-3 py-2.5 text-sm font-mono-num font-semibold rounded-xl border focus:outline-none focus:border-[#0B193C] ${inputCls}`}
+                className={`w-full px-3 py-2.5 text-sm font-mono-num font-semibold rounded-xl border focus:outline-none focus:border-[#2563EB] ${inputCls}`}
               />
             </div>
             <div>
@@ -2342,7 +2518,7 @@ function TripsView({ trips, setTrips, fleet, setLedger, banks, setBanks, isAdmin
                 disabled={Boolean(editingTrip) && !isAdmin}
                 value={form.loadQty}
                 onChange={(e) => setForm({ ...form, loadQty: e.target.value })}
-                className={`w-full px-3 py-2.5 text-sm font-mono-num font-semibold rounded-xl border focus:outline-none focus:border-[#0B193C] ${inputCls}`}
+                className={`w-full px-3 py-2.5 text-sm font-mono-num font-semibold rounded-xl border focus:outline-none focus:border-[#2563EB] ${inputCls}`}
               />
             </div>
           </div>
@@ -2355,7 +2531,7 @@ function TripsView({ trips, setTrips, fleet, setLedger, banks, setBanks, isAdmin
                 disabled={Boolean(editingTrip) && !isAdmin}
                 value={form.advancePayment}
                 onChange={(e) => setForm({ ...form, advancePayment: e.target.value })}
-                className={`w-full px-3 py-2.5 text-sm font-mono-num font-semibold rounded-xl border focus:outline-none focus:border-[#0B193C] ${inputCls}`}
+                className={`w-full px-3 py-2.5 text-sm font-mono-num font-semibold rounded-xl border focus:outline-none focus:border-[#2563EB] ${inputCls}`}
               />
             </div>
             <div>
@@ -2365,23 +2541,30 @@ function TripsView({ trips, setTrips, fleet, setLedger, banks, setBanks, isAdmin
                 min="1"
                 value={form.days}
                 onChange={(e) => setForm({ ...form, days: e.target.value })}
-                className={`w-full px-3 py-2.5 text-sm font-mono-num font-semibold rounded-xl border focus:outline-none focus:border-[#0B193C] ${inputCls}`}
+                className={`w-full px-3 py-2.5 text-sm font-mono-num font-semibold rounded-xl border focus:outline-none focus:border-[#2563EB] ${inputCls}`}
               />
             </div>
           </div>
 
           {isAdmin && (
-            <label className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border text-xs font-bold cursor-pointer ${
-              dark ? 'bg-emerald-950/40 border-emerald-800 text-emerald-300' : 'bg-[#ECFDF5] border-[#A7F3D0] text-[#059669]'
-            }`}>
-              <input
-                type="checkbox"
-                checked={form.paymentReceived}
-                onChange={(e) => setForm({ ...form, paymentReceived: e.target.checked })}
-                className="w-4 h-4 accent-[#059669] rounded"
-              />
+            <button
+              type="button"
+              onClick={() => setForm({ ...form, paymentReceived: !form.paymentReceived })}
+              className={`w-full flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl border text-xs font-bold transition-all ${
+                form.paymentReceived
+                  ? dark
+                    ? 'bg-[#2563EB]/20 border-[#2563EB] text-white'
+                    : 'bg-[#EFF6FF] border-[#2563EB] text-[#0B193C]'
+                  : dark
+                  ? 'bg-[#070D19] border-[#1E293B] text-slate-300'
+                  : 'bg-white border-slate-200 text-slate-600'
+              }`}
+            >
               <span>Full Payment Received (Pending ₹0)</span>
-            </label>
+              <span className={`w-5 h-5 rounded-full flex items-center justify-center ${form.paymentReceived ? 'bg-[#2563EB] text-white' : 'border border-slate-300'}`}>
+                {form.paymentReceived && <Check className="w-3 h-3 stroke-[3]" />}
+              </span>
+            </button>
           )}
 
           <div className={`flex justify-between items-center px-4 py-3 rounded-xl border text-xs font-bold ${
@@ -2398,9 +2581,13 @@ function TripsView({ trips, setTrips, fleet, setLedger, banks, setBanks, isAdmin
               <div className="pt-2 border-t border-slate-500/15 space-y-1.5">
                 <div className="text-[10px] font-bold uppercase text-slate-500">Trip Expenses</div>
                 <div className="grid grid-cols-3 gap-1.5">
-                  <select value={expCat} onChange={(e) => setExpCat(e.target.value)} className={`vt-select px-2 py-1.5 text-xs rounded-lg border ${inputCls}`}>
-                    {EXPENSE_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
-                  </select>
+                  <SelectDropdown
+                    compact
+                    value={expCat}
+                    onChange={setExpCat}
+                    options={EXPENSE_CATEGORIES.map((c) => ({ value: c, label: c, icon: Tag }))}
+                    dark={dark}
+                  />
                   <input type="number" value={expAmt} onChange={(e) => setExpAmt(e.target.value)} placeholder="₹ Amt" className={`px-2 py-1.5 text-xs font-mono-num rounded-lg border ${inputCls}`} />
                   <button type="button" onClick={() => { if (!expAmt) return; setForm({ ...form, expenses: [...(form.expenses || []), { id: 'TEXP-' + Date.now(), category: expCat, amount: Number(expAmt) }] }); setExpAmt(''); }} className="rounded-lg bg-[#059669] text-white text-xs font-semibold">+ Add</button>
                 </div>
@@ -2447,7 +2634,7 @@ function TripsView({ trips, setTrips, fleet, setLedger, banks, setBanks, isAdmin
 }
 
 // ============================================================================
-// 6. FINANCIAL LEDGER (FLEET PLATES, GENERAL TRIP ID, SHARED CATEGORIES, BANK/UPI DRAWER)
+// 6. FINANCIAL LEDGER (ENTERPRISE DROPDOWNS & CLEAN BANK CARD)
 // ============================================================================
 function ExpensesView({ banks, setBanks, fleet, ledger, setLedger, trips, setTrips, upiConfig, openBankDrawer, isAdmin, dark, cardCls, headingText, mutedText, inputCls, askPin, showToast }) {
   const [typeFilter, setTypeFilter] = useState('all');
@@ -2619,7 +2806,19 @@ function ExpensesView({ banks, setBanks, fleet, ledger, setLedger, trips, setTri
   };
 
   const fieldLabel = 'block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1';
-  const fieldInput = `w-full px-3 py-2.5 text-sm font-semibold rounded-xl border focus:outline-none focus:ring-2 focus:ring-[#0B193C]/20 transition ${inputCls}`;
+  const fieldInput = `w-full px-3 py-2.5 text-sm font-semibold rounded-xl border focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 transition ${inputCls}`;
+
+  const vehicleOptions = [
+    { value: 'GENERAL', label: 'GENERAL', sublabel: 'Non-vehicle expense', icon: Tag },
+    ...fleet.map((f) => ({ value: f.plate, label: f.plate, sublabel: f.model || f.driver, icon: Truck }))
+  ];
+  const tripOptions = [
+    { value: 'GENERAL', label: 'GENERAL', sublabel: 'General / Overhead', icon: Tag },
+    ...trips.map((t) => ({ value: t.id, label: `${t.id} (${t.plate})`, sublabel: `${t.origin} → ${t.destination}`, icon: MapPin }))
+  ];
+  const bankOptions = banks.length
+    ? banks.map((b) => ({ value: b.id, label: `${b.name} (${b.last4})`, sublabel: inr(b.balance), icon: Landmark }))
+    : [{ value: '', label: 'No bank linked', disabled: true }];
 
   return (
     <div className="space-y-3">
@@ -2628,12 +2827,12 @@ function ExpensesView({ banks, setBanks, fleet, ledger, setLedger, trips, setTri
         <button onClick={() => { downloadCSV('veltrix-financial-ledger.csv', ['Date', 'Time', 'TripID', 'Vehicle', 'PaidBy', 'Category', 'Type', 'Amount', 'Balance'], filtered.map((e) => [e.date, e.time || '', e.tripId, e.vehicle, e.paidBy, e.category, e.type, e.amount, e.runningBalance])); showToast('Ledger CSV exported'); }} className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold flex items-center gap-1.5 ${cardCls}`}><Download className="w-3.5 h-3.5" /> CSV</button>
       </div>
 
+      {/* Total Linked Bank Balance Card (Manage Banks & UPI button removed) */}
       <section className={`rounded-xl border border-t-[3px] border-t-[#0B193C] p-3.5 space-y-2.5 ${cardCls}`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div><div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Total Linked Bank Balance</div><div className="font-display font-mono-num text-xl font-extrabold">{inr(totalBank)}</div></div>
           <div className="flex flex-wrap gap-1.5">
             <button onClick={() => { setSmsForm({ ...defaultEntry('expense'), source: 'SMS' }); setSmsRaw(''); setSmsOpen(true); }} className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold flex items-center gap-1 ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-white border-[#E2E8F0]'}`}><MessageSquarePlus className="w-3.5 h-3.5 text-[#059669]" /> Capture SMS</button>
-            <button onClick={openBankDrawer} className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold flex items-center gap-1 ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-white border-[#E2E8F0]'}`}><Landmark className="w-3.5 h-3.5" /> Manage Banks &amp; UPI</button>
             <button onClick={() => setQrOpen(true)} className="px-2.5 py-1.5 rounded-lg bg-[#0B193C] text-white text-[11px] font-semibold flex items-center gap-1"><QrCode className="w-3.5 h-3.5" /> UPI QR</button>
           </div>
         </div>
@@ -2657,10 +2856,14 @@ function ExpensesView({ banks, setBanks, fleet, ledger, setLedger, trips, setTri
       <div className="flex flex-wrap gap-2">
         <button onClick={() => { setEditingEntry(null); setEntryForm(defaultEntry('income')); setEntryOpen(true); }} className="px-3.5 py-2 rounded-xl bg-[#16A34A] hover:bg-green-700 text-white text-xs font-bold uppercase tracking-wide shadow-sm">+ Add Income</button>
         <button onClick={() => { setEditingEntry(null); setEntryForm(defaultEntry('expense')); setEntryOpen(true); }} className="px-3.5 py-2 rounded-xl bg-[#DC2626] hover:bg-red-700 text-white text-xs font-bold uppercase tracking-wide shadow-sm">- Add Expense</button>
-        <select value={monthFilter} onChange={(e) => setMonthFilter(e.target.value)} className={`vt-select h-9 px-3 rounded-xl border text-xs font-semibold ${inputCls}`}>
-          <option value="all">All Months</option>
-          {months.map((m) => <option key={m} value={m}>{getMonthLabel(m)}</option>)}
-        </select>
+        <SelectDropdown
+          compact
+          value={monthFilter}
+          onChange={setMonthFilter}
+          options={[{ value: 'all', label: 'All Months' }, ...months.map((m) => ({ value: m, label: getMonthLabel(m) }))]}
+          dark={dark}
+          className="w-36"
+        />
         <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search Trip ID, Truck, Paid By..." className={`flex-1 min-w-[160px] h-9 px-3 rounded-xl border text-xs ${inputCls}`} />
       </div>
 
@@ -2706,7 +2909,7 @@ function ExpensesView({ banks, setBanks, fleet, ledger, setLedger, trips, setTri
               value={smsRaw}
               onChange={(e) => setSmsRaw(e.target.value)}
               placeholder="e.g. Rs. 2,450 debited from A/c XX1234 on 21-12-26 at HP Fuel Station Highway via UPI."
-              className={`w-full p-3 text-sm rounded-xl border focus:outline-none focus:ring-2 focus:ring-[#0B193C]/20 ${inputCls}`}
+              className={`w-full p-3 text-sm rounded-xl border focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 ${inputCls}`}
             />
             <p className="text-[11px] text-slate-400 mt-1">Extracts amount, debit/credit, account last 4 digits, and merchant automatically.</p>
           </div>
@@ -2722,14 +2925,15 @@ function ExpensesView({ banks, setBanks, fleet, ledger, setLedger, trips, setTri
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className={fieldLabel}>Type</label>
-              <select
+              <SelectDropdown
                 value={smsForm.type}
-                onChange={(e) => setSmsForm({ ...smsForm, type: e.target.value, category: e.target.value === 'income' ? INCOME_CATEGORIES[0] : EXPENSE_CATEGORIES[0] })}
-                className={`vt-select ${fieldInput}`}
-              >
-                <option value="expense">Expense (Debit)</option>
-                <option value="income">Income (Credit)</option>
-              </select>
+                onChange={(val) => setSmsForm({ ...smsForm, type: val, category: val === 'income' ? INCOME_CATEGORIES[0] : EXPENSE_CATEGORIES[0] })}
+                options={[
+                  { value: 'expense', label: 'Expense (Debit)' },
+                  { value: 'income', label: 'Income (Credit)' }
+                ]}
+                dark={dark}
+              />
             </div>
             <div>
               <label className={fieldLabel}>Amount (₹)</label>
@@ -2741,57 +2945,64 @@ function ExpensesView({ banks, setBanks, fleet, ledger, setLedger, trips, setTri
             </div>
             <div>
               <label className={fieldLabel}>Paid By</label>
-              <select value={smsForm.paidBy} onChange={(e) => setSmsForm({ ...smsForm, paidBy: e.target.value })} className={`vt-select ${fieldInput}`}>
-                <option value="Company">Company</option>
-                <option value="Anand">Anand</option>
-                <option value="Gautam">Gautam</option>
-              </select>
+              <SelectDropdown
+                value={smsForm.paidBy}
+                onChange={(val) => setSmsForm({ ...smsForm, paidBy: val })}
+                options={['Company', 'Anand', 'Gautam']}
+                icon={User}
+                dark={dark}
+              />
             </div>
           </div>
 
           {smsForm.paidBy === 'Company' && (
             <div>
               <label className={fieldLabel}>Bank Account</label>
-              <select value={smsForm.bankId} onChange={(e) => setSmsForm({ ...smsForm, bankId: e.target.value })} className={`vt-select ${fieldInput}`}>
-                {banks.length === 0 && <option value="">No bank linked</option>}
-                {banks.map((b) => <option key={b.id} value={b.id}>{b.name} ({b.last4})</option>)}
-              </select>
+              <SelectDropdown
+                value={smsForm.bankId}
+                onChange={(val) => setSmsForm({ ...smsForm, bankId: val })}
+                options={bankOptions}
+                icon={Landmark}
+                dark={dark}
+              />
             </div>
           )}
 
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className={fieldLabel}>Vehicle Plate (Fleet)</label>
-              <select value={smsForm.vehicle} onChange={(e) => setSmsForm({ ...smsForm, vehicle: e.target.value })} className={`vt-select font-mono-num ${fieldInput}`}>
-                <option value="GENERAL">GENERAL</option>
-                {fleetPlates.map((p) => <option key={p} value={p}>{p}</option>)}
-              </select>
+              <SelectDropdown
+                value={smsForm.vehicle}
+                onChange={(val) => setSmsForm({ ...smsForm, vehicle: val })}
+                options={vehicleOptions}
+                icon={Truck}
+                dark={dark}
+              />
             </div>
             <div>
               <label className={fieldLabel}>Trip ID / General</label>
-              <select
+              <SelectDropdown
                 value={smsForm.tripId}
-                onChange={(e) => {
-                  const val = e.target.value;
+                onChange={(val) => {
                   const tr = trips.find((x) => x.id === val);
                   setSmsForm({ ...smsForm, tripId: val, vehicle: tr?.plate || smsForm.vehicle });
                 }}
-                className={`vt-select ${fieldInput} border-blue-200`}
-              >
-                <option value="GENERAL">GENERAL</option>
-                {trips.map((t) => <option key={t.id} value={t.id}>{t.id} ({t.plate})</option>)}
-              </select>
+                options={tripOptions}
+                icon={MapPin}
+                dark={dark}
+              />
             </div>
           </div>
 
           <div>
             <label className={fieldLabel}>Category</label>
-            <div className="relative">
-              <Tag className="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none" />
-              <select value={smsForm.category} onChange={(e) => setSmsForm({ ...smsForm, category: e.target.value })} className={`vt-select pl-9 ${fieldInput}`}>
-                {(smsForm.type === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES).map((c) => <option key={c} value={c}>{c}</option>)}
-              </select>
-            </div>
+            <SelectDropdown
+              value={smsForm.category}
+              onChange={(val) => setSmsForm({ ...smsForm, category: val })}
+              options={(smsForm.type === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES).map((c) => ({ value: c, label: c, icon: Tag }))}
+              icon={Tag}
+              dark={dark}
+            />
           </div>
 
           <div>
@@ -2816,14 +3027,15 @@ function ExpensesView({ banks, setBanks, fleet, ledger, setLedger, trips, setTri
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className={fieldLabel}>Type</label>
-              <select
+              <SelectDropdown
                 value={entryForm.type}
-                onChange={(e) => setEntryForm({ ...entryForm, type: e.target.value, category: e.target.value === 'income' ? INCOME_CATEGORIES[0] : EXPENSE_CATEGORIES[0] })}
-                className={`vt-select ${fieldInput}`}
-              >
-                <option value="income">Income</option>
-                <option value="expense">Expense</option>
-              </select>
+                onChange={(val) => setEntryForm({ ...entryForm, type: val, category: val === 'income' ? INCOME_CATEGORIES[0] : EXPENSE_CATEGORIES[0] })}
+                options={[
+                  { value: 'income', label: 'Income' },
+                  { value: 'expense', label: 'Expense' }
+                ]}
+                dark={dark}
+              />
             </div>
             <div>
               <label className={fieldLabel}>Date</label>
@@ -2831,51 +3043,58 @@ function ExpensesView({ banks, setBanks, fleet, ledger, setLedger, trips, setTri
             </div>
             <div>
               <label className={fieldLabel}>Paid By</label>
-              <select value={entryForm.paidBy} onChange={(e) => setEntryForm({ ...entryForm, paidBy: e.target.value })} className={`vt-select ${fieldInput}`}>
-                <option value="Company">Company</option>
-                <option value="Anand">Anand</option>
-                <option value="Gautam">Gautam</option>
-              </select>
+              <SelectDropdown
+                value={entryForm.paidBy}
+                onChange={(val) => setEntryForm({ ...entryForm, paidBy: val })}
+                options={['Company', 'Anand', 'Gautam']}
+                icon={User}
+                dark={dark}
+              />
             </div>
             <div>
               <label className={fieldLabel}>Bank Account</label>
-              <select value={entryForm.bankId} onChange={(e) => setEntryForm({ ...entryForm, bankId: e.target.value })} className={`vt-select ${fieldInput}`}>
-                {banks.length === 0 && <option value="">No bank linked</option>}
-                {banks.map((b) => <option key={b.id} value={b.id}>{b.name} ({b.last4})</option>)}
-              </select>
+              <SelectDropdown
+                value={entryForm.bankId}
+                onChange={(val) => setEntryForm({ ...entryForm, bankId: val })}
+                options={bankOptions}
+                icon={Landmark}
+                dark={dark}
+              />
             </div>
             <div>
               <label className={fieldLabel}>Vehicle Plate (Fleet)</label>
-              <select value={entryForm.vehicle} onChange={(e) => setEntryForm({ ...entryForm, vehicle: e.target.value })} className={`vt-select font-mono-num ${fieldInput}`}>
-                <option value="GENERAL">GENERAL</option>
-                {fleetPlates.map((p) => <option key={p} value={p}>{p}</option>)}
-              </select>
+              <SelectDropdown
+                value={entryForm.vehicle}
+                onChange={(val) => setEntryForm({ ...entryForm, vehicle: val })}
+                options={vehicleOptions}
+                icon={Truck}
+                dark={dark}
+              />
             </div>
             <div>
               <label className={fieldLabel}>Trip ID / General</label>
-              <select
+              <SelectDropdown
                 value={entryForm.tripId}
-                onChange={(e) => {
-                  const val = e.target.value;
+                onChange={(val) => {
                   const tr = trips.find((x) => x.id === val);
                   setEntryForm({ ...entryForm, tripId: val, vehicle: tr?.plate || entryForm.vehicle });
                 }}
-                className={`vt-select ${fieldInput} border-blue-200`}
-              >
-                <option value="GENERAL">GENERAL</option>
-                {trips.map((t) => <option key={t.id} value={t.id}>{t.id} ({t.plate})</option>)}
-              </select>
+                options={tripOptions}
+                icon={MapPin}
+                dark={dark}
+              />
             </div>
           </div>
 
           <div>
             <label className={fieldLabel}>Category</label>
-            <div className="relative">
-              <Tag className="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none" />
-              <select value={entryForm.category} onChange={(e) => setEntryForm({ ...entryForm, category: e.target.value })} className={`vt-select pl-9 ${fieldInput}`}>
-                {(entryForm.type === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES).map((c) => <option key={c} value={c}>{c}</option>)}
-              </select>
-            </div>
+            <SelectDropdown
+              value={entryForm.category}
+              onChange={(val) => setEntryForm({ ...entryForm, category: val })}
+              options={(entryForm.type === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES).map((c) => ({ value: c, label: c, icon: Tag }))}
+              icon={Tag}
+              dark={dark}
+            />
           </div>
 
           <div>
@@ -3058,7 +3277,7 @@ function LedgerBookView({ ledger, setLedger, banks, fleet, trips, setTrips, dark
         </div>
         <div className="flex flex-wrap gap-1.5">
           {partyChips.map(([label, val]) => (
-            <button key={label} onClick={() => setSelectedParty(selectedParty === label ? '' : label)} className={`px-2.5 py-1 rounded-full text-[10px] font-bold border ${selectedParty === label ? 'bg-[#0B193C] text-white border-[#0B193C]' : cardCls}`}>
+            <button key={label} onClick={() => setSelectedParty(selectedParty === label ? '' : label)} className={`px-2.5 py-1 rounded-full text-[10px] font-bold border ${selectedParty === label ? 'bg-[#2563EB] text-white border-[#2563EB]' : cardCls}`}>
               {label} ({inr(val)})
             </button>
           ))}
@@ -3089,20 +3308,42 @@ function LedgerBookView({ ledger, setLedger, banks, fleet, trips, setTrips, dark
       <Modal open={addOpen} onClose={() => setAddOpen(false)} title="Add Partner Transaction" dark={dark}>
         <form onSubmit={handleAdd} className="space-y-3">
           <div className="grid grid-cols-2 gap-2.5">
-            <select value={form.paidBy} onChange={(e) => setForm({ ...form, paidBy: e.target.value })} className={`vt-select px-3 py-2 text-xs font-semibold rounded-xl border ${inputCls}`}><option value="Anand">Anand</option><option value="Gautam">Gautam</option></select>
+            <SelectDropdown
+              compact
+              value={form.paidBy}
+              onChange={(val) => setForm({ ...form, paidBy: val })}
+              options={['Anand', 'Gautam']}
+              icon={User}
+              dark={dark}
+            />
             <DatePickerField compact value={form.date} onChange={(d) => setForm({ ...form, date: d })} dark={dark} inputCls={inputCls} />
-            <select value={form.vehicle} onChange={(e) => setForm({ ...form, vehicle: e.target.value })} className={`vt-select px-3 py-2 text-xs font-mono-num rounded-xl border ${inputCls}`}>
-              <option value="GENERAL">GENERAL</option>
-              {fleetPlates.map((p) => <option key={p} value={p}>{p}</option>)}
-            </select>
-            <select value={form.tripId} onChange={(e) => { const val = e.target.value; const tr = trips.find((x) => x.id === val); setForm({ ...form, tripId: val, vehicle: tr?.plate || form.vehicle }); }} className={`vt-select px-3 py-2 text-xs font-semibold rounded-xl border ${inputCls}`}>
-              <option value="GENERAL">GENERAL</option>
-              {trips.map((t) => <option key={t.id} value={t.id}>{t.id} ({t.plate})</option>)}
-            </select>
+            <SelectDropdown
+              compact
+              value={form.vehicle}
+              onChange={(val) => setForm({ ...form, vehicle: val })}
+              options={[{ value: 'GENERAL', label: 'GENERAL' }, ...fleet.map((f) => ({ value: f.plate, label: f.plate, icon: Truck }))]}
+              icon={Truck}
+              dark={dark}
+            />
+            <SelectDropdown
+              compact
+              value={form.tripId}
+              onChange={(val) => {
+                const tr = trips.find((x) => x.id === val);
+                setForm({ ...form, tripId: val, vehicle: tr?.plate || form.vehicle });
+              }}
+              options={[{ value: 'GENERAL', label: 'GENERAL' }, ...trips.map((t) => ({ value: t.id, label: `${t.id} (${t.plate})`, icon: MapPin }))]}
+              icon={MapPin}
+              dark={dark}
+            />
           </div>
-          <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className={`vt-select w-full px-3 py-2 text-xs font-semibold rounded-xl border ${inputCls}`}>
-            {EXPENSE_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
+          <SelectDropdown
+            value={form.category}
+            onChange={(val) => setForm({ ...form, category: val })}
+            options={EXPENSE_CATEGORIES.map((c) => ({ value: c, label: c, icon: Tag }))}
+            icon={Tag}
+            dark={dark}
+          />
           <input required value={form.desc} onChange={(e) => setForm({ ...form, desc: e.target.value })} placeholder="Description" className={`w-full px-3 py-2 text-xs rounded-xl border ${inputCls}`} />
           <input type="number" required value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} placeholder="Amount (₹)" className={`w-full px-3 py-2 text-xs font-mono-num rounded-xl border ${inputCls}`} />
           <button type="submit" className="w-full py-2.5 rounded-xl bg-[#0B193C] text-white text-xs font-bold uppercase">Save &amp; Sync</button>
@@ -3113,7 +3354,7 @@ function LedgerBookView({ ledger, setLedger, banks, fleet, trips, setTrips, dark
 }
 
 // ============================================================================
-// 8. FLEET MANAGEMENT (FULL EDIT FOR VEHICLES, MAINTENANCE, DRIVERS, DOCUMENTS + SERVICE LIST)
+// 8. FLEET MANAGEMENT (FULL EDIT + ENTERPRISE DROPDOWNS + SERVICE LIST)
 // ============================================================================
 function FleetView({ fleet, setFleet, drivers, setDrivers, docs, setDocs, maintLogs, setMaintLogs, trips, setLedger, banks, setBanks, isAdmin, dark, cardCls, headingText, mutedText, inputCls, askPin, showToast }) {
   const [tab, setTab] = useState('vehicles');
@@ -3133,6 +3374,7 @@ function FleetView({ fleet, setFleet, drivers, setDrivers, docs, setDocs, maintL
   const [docForm, setDocForm] = useState({ plate: fleet[0]?.plate || '', type: 'Insurance', number: '', expiry: '2027-06-30' });
 
   const q = search.trim().toLowerCase();
+  const fleetOpts = fleet.map((f) => ({ value: f.plate, label: f.plate, sublabel: f.model || f.driver, icon: Truck }));
 
   const openAddTruck = () => {
     setEditingTruck(null);
@@ -3268,7 +3510,7 @@ function FleetView({ fleet, setFleet, drivers, setDrivers, docs, setDocs, maintL
   }).sort((a, b) => b.tripCount - a.tripCount), [drivers, trips]);
 
   const fieldLabel = 'block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1';
-  const fieldInput = `w-full px-3 py-2.5 text-sm font-semibold rounded-xl border focus:outline-none focus:ring-2 focus:ring-[#0B193C]/20 ${inputCls}`;
+  const fieldInput = `w-full px-3 py-2.5 text-sm font-semibold rounded-xl border focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 ${inputCls}`;
 
   return (
     <div className="space-y-3.5">
@@ -3515,11 +3757,16 @@ function FleetView({ fleet, setFleet, drivers, setDrivers, docs, setDocs, maintL
           <div><label className={fieldLabel}>Assigned Driver</label><input required value={tForm.driver} onChange={(e) => setTForm({ ...tForm, driver: e.target.value })} placeholder="Driver Name" className={fieldInput} /></div>
           <div>
             <label className={fieldLabel}>Status</label>
-            <select value={tForm.status} onChange={(e) => setTForm({ ...tForm, status: e.target.value })} className={`vt-select ${fieldInput}`}>
-              <option value="active">Active</option>
-              <option value="on-trip">On Trip</option>
-              <option value="maintenance">Maintenance</option>
-            </select>
+            <SelectDropdown
+              value={tForm.status}
+              onChange={(val) => setTForm({ ...tForm, status: val })}
+              options={[
+                { value: 'active', label: 'Active', icon: Activity },
+                { value: 'on-trip', label: 'On Trip', icon: Navigation },
+                { value: 'maintenance', label: 'Maintenance', icon: Wrench }
+              ]}
+              dark={dark}
+            />
           </div>
           <button type="submit" className="w-full py-3 rounded-xl bg-[#0B193C] text-white text-xs font-bold uppercase tracking-wider">{editingTruck ? 'Update Truck' : 'Save Truck'}</button>
         </form>
@@ -3528,12 +3775,25 @@ function FleetView({ fleet, setFleet, drivers, setDrivers, docs, setDocs, maintL
       {/* Add / Edit Maintenance Modal with Full Truck Service List */}
       <Modal open={maintModal} onClose={() => setMaintModal(false)} title={editingMaint ? 'Edit Maintenance Log' : 'Log Maintenance'} dark={dark}>
         <form onSubmit={handleSaveMaint} className="space-y-3">
-          <div><label className={fieldLabel}>Truck Plate</label><select value={mForm.plate} onChange={(e) => setMForm({ ...mForm, plate: e.target.value })} className={`vt-select ${fieldInput}`}>{fleet.map((f) => <option key={f.id} value={f.plate}>{f.plate}</option>)}</select></div>
+          <div>
+            <label className={fieldLabel}>Truck Plate</label>
+            <SelectDropdown
+              value={mForm.plate}
+              onChange={(val) => setMForm({ ...mForm, plate: val })}
+              options={fleetOpts}
+              icon={Truck}
+              dark={dark}
+            />
+          </div>
           <div>
             <label className={fieldLabel}>Service / Repair Type</label>
-            <select value={mForm.type} onChange={(e) => setMForm({ ...mForm, type: e.target.value })} className={`vt-select ${fieldInput}`}>
-              {TRUCK_SERVICE_LIST.map((srv) => <option key={srv} value={srv}>{srv}</option>)}
-            </select>
+            <SelectDropdown
+              value={mForm.type}
+              onChange={(val) => setMForm({ ...mForm, type: val })}
+              options={TRUCK_SERVICE_LIST.map((srv) => ({ value: srv, label: srv, icon: Wrench }))}
+              icon={Wrench}
+              dark={dark}
+            />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div><label className={fieldLabel}>Date</label><DatePickerField value={mForm.date} onChange={(d) => setMForm({ ...mForm, date: d })} dark={dark} inputCls={inputCls} /></div>
@@ -3550,7 +3810,16 @@ function FleetView({ fleet, setFleet, drivers, setDrivers, docs, setDocs, maintL
           <div><label className={fieldLabel}>Driver Name</label><input required value={dForm.name} onChange={(e) => setDForm({ ...dForm, name: e.target.value })} placeholder="Driver Name" className={fieldInput} /></div>
           <div><label className={fieldLabel}>Phone Number</label><input required value={dForm.phone} onChange={(e) => setDForm({ ...dForm, phone: e.target.value })} placeholder="Phone Number" className={fieldInput} /></div>
           <div className="grid grid-cols-2 gap-3">
-            <div><label className={fieldLabel}>Assigned Truck</label><select value={dForm.plate} onChange={(e) => setDForm({ ...dForm, plate: e.target.value })} className={`vt-select ${fieldInput}`}>{fleet.map((f) => <option key={f.id} value={f.plate}>{f.plate}</option>)}</select></div>
+            <div>
+              <label className={fieldLabel}>Assigned Truck</label>
+              <SelectDropdown
+                value={dForm.plate}
+                onChange={(val) => setDForm({ ...dForm, plate: val })}
+                options={fleetOpts}
+                icon={Truck}
+                dark={dark}
+              />
+            </div>
             <div><label className={fieldLabel}>Base Salary (₹)</label><input type="number" value={dForm.baseSalary} onChange={(e) => setDForm({ ...dForm, baseSalary: e.target.value })} className={`font-mono-num ${fieldInput}`} /></div>
           </div>
           <button type="submit" className="w-full py-3 rounded-xl bg-[#0B193C] text-white text-xs font-bold uppercase tracking-wider">{editingDriver ? 'Update Driver' : 'Save Driver'}</button>
@@ -3560,7 +3829,16 @@ function FleetView({ fleet, setFleet, drivers, setDrivers, docs, setDocs, maintL
       {/* Add / Edit Document Modal */}
       <Modal open={docModal} onClose={() => setDocModal(false)} title={editingDoc ? 'Edit Document' : 'Add Document'} dark={dark}>
         <form onSubmit={handleSaveDoc} className="space-y-3">
-          <div><label className={fieldLabel}>Truck Plate</label><select value={docForm.plate} onChange={(e) => setDocForm({ ...docForm, plate: e.target.value })} className={`vt-select ${fieldInput}`}>{fleet.map((f) => <option key={f.id} value={f.plate}>{f.plate}</option>)}</select></div>
+          <div>
+            <label className={fieldLabel}>Truck Plate</label>
+            <SelectDropdown
+              value={docForm.plate}
+              onChange={(val) => setDocForm({ ...docForm, plate: val })}
+              options={fleetOpts}
+              icon={Truck}
+              dark={dark}
+            />
+          </div>
           <div><label className={fieldLabel}>Document Type</label><input required value={docForm.type} onChange={(e) => setDocForm({ ...docForm, type: e.target.value })} placeholder="Insurance / PUC / Permit" className={fieldInput} /></div>
           <div><label className={fieldLabel}>Document Number</label><input required value={docForm.number} onChange={(e) => setDocForm({ ...docForm, number: e.target.value })} placeholder="Document Number" className={`font-mono-num ${fieldInput}`} /></div>
           <div><label className={fieldLabel}>Expiry Date</label><DatePickerField value={docForm.expiry} onChange={(d) => setDocForm({ ...docForm, expiry: d })} dark={dark} inputCls={inputCls} /></div>
@@ -3692,7 +3970,7 @@ function LiveGpsView({ fleet, trips, gpsData, setGpsData, dark, cardCls, heading
             <div
               key={v.id}
               onClick={() => setSelectedPlate(v.plate)}
-              className={`rounded-xl border p-3.5 space-y-2.5 cursor-pointer ${selectedPlate === v.plate ? 'border-[#059669] ring-1 ring-[#059669]' : ''} ${cardCls}`}
+              className={`rounded-xl border p-3.5 space-y-2.5 cursor-pointer ${selectedPlate === v.plate ? 'border-[#2563EB] ring-1 ring-[#2563EB]' : ''} ${cardCls}`}
             >
               <div className="flex items-start justify-between gap-2">
                 <div>
@@ -3728,7 +4006,7 @@ function LiveGpsView({ fleet, trips, gpsData, setGpsData, dark, cardCls, heading
                 <button
                   type="button"
                   onClick={(e) => { e.stopPropagation(); setOpenLogPlate(logOpen ? '' : v.plate); }}
-                  className="text-[10px] font-semibold text-slate-400 flex items-center gap-1 hover:text-[#059669]"
+                  className="text-[10px] font-semibold text-slate-400 flex items-center gap-1 hover:text-[#2563EB]"
                 >
                   <Clock className="w-3 h-3" /> {logOpen ? 'Hide Log' : `Activity Log (${(g.logs || []).length})`}
                   {logOpen ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
@@ -3766,7 +4044,13 @@ function LiveGpsView({ fleet, trips, gpsData, setGpsData, dark, cardCls, heading
 
       <Modal open={linkModal} onClose={() => setLinkModal(false)} title="Link GPS Tracker" dark={dark}>
         <form onSubmit={handleSaveLink} className="space-y-2.5">
-          <select value={linkPlate} onChange={(e) => setLinkPlate(e.target.value)} className={`vt-select w-full px-3 py-2 text-xs rounded-xl border ${inputCls}`}>{fleet.map((f) => <option key={f.id} value={f.plate}>{f.plate}</option>)}</select>
+          <SelectDropdown
+            value={linkPlate}
+            onChange={setLinkPlate}
+            options={fleet.map((f) => ({ value: f.plate, label: f.plate, sublabel: f.driver, icon: Truck }))}
+            icon={Truck}
+            dark={dark}
+          />
           <input type="url" required value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)} placeholder="https://www.google.com/maps?q=22.3595,82.7501" className={`w-full px-3 py-2 text-xs rounded-xl border ${inputCls}`} />
           <button type="submit" className="w-full py-2.5 rounded-xl bg-[#0B193C] text-white text-xs font-bold uppercase">Save &amp; Show on Map</button>
         </form>
@@ -3983,7 +4267,7 @@ function DriverPaymentsView({ drivers, trips, banks, setBanks, driverPayouts, se
                 <span className="text-slate-400 font-semibold">Adv. Balance</span>
                 <span className={`font-mono-num font-bold ${advBal > 0 ? 'text-[#D97706]' : 'text-[#059669]'}`}>{inr(advBal)}</span>
               </div>
-              <button onClick={() => openNewPayout(d, 'Advance Paid')} className="w-full py-1.5 rounded-lg border border-[#059669]/40 text-[#059669] hover:bg-emerald-500/10 text-[10px] font-bold uppercase">
+              <button onClick={() => openNewPayout(d, 'Advance Paid')} className="w-full py-1.5 rounded-lg border border-[#2563EB]/40 text-[#2563EB] hover:bg-[#EFF6FF] dark:hover:bg-[#2563EB]/15 text-[10px] font-bold uppercase">
                 + Pay / Advance
               </button>
             </div>
@@ -3997,14 +4281,22 @@ function DriverPaymentsView({ drivers, trips, banks, setBanks, driverPayouts, se
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search driver, plate, trip, note..." className="w-full bg-transparent text-xs focus:outline-none" />
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
-          <select value={driverFilter} onChange={(e) => setDriverFilter(e.target.value)} className={`vt-select h-8 px-2 rounded-xl border text-xs font-semibold ${inputCls}`}>
-            <option value="all">All Drivers</option>
-            {drivers.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-          </select>
-          <select value={monthFilter} onChange={(e) => setMonthFilter(e.target.value)} className={`vt-select h-8 px-2 rounded-xl border text-xs font-semibold ${inputCls}`}>
-            <option value="all">All Months</option>
-            {months.map((m) => <option key={m} value={m}>{getMonthLabel(m)}</option>)}
-          </select>
+          <SelectDropdown
+            compact
+            value={driverFilter}
+            onChange={setDriverFilter}
+            options={[{ value: 'all', label: 'All Drivers' }, ...drivers.map((d) => ({ value: d.id, label: d.name, sublabel: d.plate, icon: User }))]}
+            dark={dark}
+            className="w-36"
+          />
+          <SelectDropdown
+            compact
+            value={monthFilter}
+            onChange={setMonthFilter}
+            options={[{ value: 'all', label: 'All Months' }, ...months.map((m) => ({ value: m, label: getMonthLabel(m) }))]}
+            dark={dark}
+            className="w-36"
+          />
           <div className={`inline-flex p-0.5 rounded-lg border ${dark ? 'bg-[#070D19] border-[#1E293B]' : 'bg-slate-100 border-[#E2E8F0]'}`}>
             {['all', 'Monthly Salary', 'Trip Payment', 'Advance Paid'].map((t) => (
               <button key={t} onClick={() => setTypeFilter(t)} className={`px-2 py-1 rounded-md text-[10px] font-bold uppercase ${typeFilter === t ? 'bg-[#0B193C] text-white' : 'text-slate-500'}`}>
@@ -4069,17 +4361,24 @@ function DriverPaymentsView({ drivers, trips, banks, setBanks, driverPayouts, se
           <div className="grid grid-cols-2 gap-2.5">
             <div>
               <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Driver</label>
-              <select value={form.driverId} onChange={(e) => setForm({ ...form, driverId: e.target.value })} className={`vt-select w-full px-3 py-2 text-xs font-semibold rounded-xl border ${inputCls}`}>
-                {drivers.map((d) => <option key={d.id} value={d.id}>{d.name} ({d.plate})</option>)}
-              </select>
+              <SelectDropdown
+                compact
+                value={form.driverId}
+                onChange={(val) => setForm({ ...form, driverId: val })}
+                options={drivers.map((d) => ({ value: d.id, label: d.name, sublabel: d.plate, icon: User }))}
+                icon={User}
+                dark={dark}
+              />
             </div>
             <div>
               <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Type</label>
-              <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} className={`vt-select w-full px-3 py-2 text-xs font-semibold rounded-xl border ${inputCls}`}>
-                <option value="Monthly Salary">Monthly Salary</option>
-                <option value="Trip Payment">Trip Payment</option>
-                <option value="Advance Paid">Advance Paid</option>
-              </select>
+              <SelectDropdown
+                compact
+                value={form.type}
+                onChange={(val) => setForm({ ...form, type: val })}
+                options={['Monthly Salary', 'Trip Payment', 'Advance Paid']}
+                dark={dark}
+              />
             </div>
             <div>
               <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Date</label>
@@ -4095,11 +4394,14 @@ function DriverPaymentsView({ drivers, trips, banks, setBanks, driverPayouts, se
             </div>
             <div>
               <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Paid By</label>
-              <select value={form.paidBy} onChange={(e) => setForm({ ...form, paidBy: e.target.value })} className={`vt-select w-full px-3 py-2 text-xs font-semibold rounded-xl border ${inputCls}`}>
-                <option value="Company">Company</option>
-                <option value="Anand">Anand</option>
-                <option value="Gautam">Gautam</option>
-              </select>
+              <SelectDropdown
+                compact
+                value={form.paidBy}
+                onChange={(val) => setForm({ ...form, paidBy: val })}
+                options={['Company', 'Anand', 'Gautam']}
+                icon={User}
+                dark={dark}
+              />
             </div>
           </div>
 
@@ -4215,7 +4517,16 @@ function ProfileSettingsModal({ open, onClose, initialTab, activeUser, users, se
                 <input required value={newUser.name} onChange={(e) => setNewUser({ ...newUser, name: e.target.value })} placeholder="Full Name" className={`px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`} />
                 <input type="email" required value={newUser.email} onChange={(e) => setNewUser({ ...newUser, email: e.target.value })} placeholder="Email" className={`px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`} />
                 <input value={newUser.phone} onChange={(e) => setNewUser({ ...newUser, phone: e.target.value })} placeholder="Phone" className={`px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`} />
-                <select value={newUser.role} onChange={(e) => setNewUser({ ...newUser, role: e.target.value })} className={`px-2.5 py-1.5 text-xs rounded-lg border ${inputCls}`}><option value="staff">Staff / Munshi</option><option value="admin">Admin</option></select>
+                <SelectDropdown
+                  compact
+                  value={newUser.role}
+                  onChange={(val) => setNewUser({ ...newUser, role: val })}
+                  options={[
+                    { value: 'staff', label: 'Staff / Munshi' },
+                    { value: 'admin', label: 'Admin' }
+                  ]}
+                  dark={dark}
+                />
               </div>
               <button type="submit" className="w-full py-2 rounded-lg bg-[#059669] text-white text-xs font-bold uppercase">+ Add User Account</button>
             </form>
