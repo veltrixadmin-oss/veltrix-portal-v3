@@ -1026,13 +1026,17 @@ export default function App() {
           }
         }
       } catch {}
-
-      const match = pool.find((u) => u.email.toLowerCase() === emailInput);
-      if (!match) return setLoginError('Account not found. Please check your email address.');
-      if (match.password && match.password !== loginPass) return setLoginError('Incorrect password.');
-      setState((prev) => ({ ...prev, activeUserId: match.id, role: match.role }));
-      setIsSignedIn(true);
-      showToast(`Signed in as ${match.name} (${match.role.toUpperCase()})`);
+      
+const match = pool.find((u) => String(u.email || '').trim().toLowerCase() === emailInput);
+if (!match) return setLoginError('Account not found. Please check your email address.');
+const storedPass = String(match.password ?? '').trim();
+const enteredPass = String(loginPass ?? '').trim();
+if (storedPass && storedPass !== enteredPass) {
+  return setLoginError('Incorrect password. Check Table Editor -> portal_users for exact password.');
+}
+setState((prev) => ({ ...prev, activeUserId: match.id, role: match.role }));
+setIsSignedIn(true);
+showToast(`Signed in as ${match.name} (${match.role.toUpperCase()})`);
     };
 
     return (
