@@ -23,6 +23,7 @@ import { supabase } from './lib/supabaseClient';
 // 1. CONSTANTS, LISTS, FORMATTING & INITIAL STATE (veltrix_portal_state_v3)
 // ============================================================================
 const UNIFIED_STORAGE_KEY = 'veltrix_portal_state_v3';
+const AUTH_STORAGE_KEY = 'veltrix_signed_in';
 const DEFAULT_PIN = '9973';
 const CHART_COLORS = ['#0B193C', '#059669', '#D97706', '#2563EB', '#7C3AED', '#E11D48', '#0891B2'];
 
@@ -901,7 +902,23 @@ export default function App() {
   const [activeView, setActiveView] = useState('dashboard');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [isSignedIn, setIsSignedIn] = useState(false);
+  const [isSignedIn, setIsSignedIn] = useState(() => {
+  try {
+    return localStorage.getItem(AUTH_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+});
+
+useEffect(() => {
+  try {
+    if (isSignedIn) {
+      localStorage.setItem(AUTH_STORAGE_KEY, 'true');
+    } else {
+      localStorage.removeItem(AUTH_STORAGE_KEY);
+    }
+  } catch {}
+}, [isSignedIn]);
   const [profileOpen, setProfileOpen] = useState(false);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [profileTab, setProfileTab] = useState('profile');
