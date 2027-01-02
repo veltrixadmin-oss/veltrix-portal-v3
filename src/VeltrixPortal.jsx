@@ -150,6 +150,7 @@ const downloadCSV = (filename, headers, rows) => {
   URL.revokeObjectURL(url);
 };
 
+// Keep only the initial admin user
 const INITIAL_USERS = [
   {
     id: 'U-ADMIN',
@@ -889,7 +890,6 @@ export default function App() {
   const [activeView, setActiveView] = useState('dashboard');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  // Start on Sign In page so users must log in first
   const [isSignedIn, setIsSignedIn] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
@@ -1004,39 +1004,42 @@ export default function App() {
       e.preventDefault();
       setLoginError('');
       const emailInput = loginEmail.trim().toLowerCase();
-      let pool = users;
+      let dbUsers = null;
 
       // Always fetch latest users from Supabase portal_users on sign-in
       try {
         if (supabase && import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_ANON_KEY) {
           const { data, error } = await supabase.from('portal_users').select('*');
           if (!error && Array.isArray(data) && data.length > 0) {
-            pool = data.map((u) => ({
+            dbUsers = data.map((u) => ({
               id: u.id,
-              name: u.name,
-              email: u.email,
-              password: u.password,
-              role: u.role,
+              name: u.name || 'Portal User',
+              email: u.email || '',
+              password: u.password ?? '',
+              role: u.role === 'admin' ? 'admin' : 'staff',
               phone: u.phone || '',
               designation: u.designation || '',
               avatarInitials: u.avatar_initials || (u.name || 'VT').slice(0, 2).toUpperCase(),
               active: u.active !== false
             }));
-            setUsers(pool);
+            setUsers(dbUsers);
           }
         }
       } catch {}
-      
-const match = pool.find((u) => String(u.email || '').trim().toLowerCase() === emailInput);
-if (!match) return setLoginError('Account not found. Please check your email address.');
-const storedPass = String(match.password ?? '').trim();
-const enteredPass = String(loginPass ?? '').trim();
-if (storedPass && storedPass !== enteredPass) {
-  return setLoginError('Incorrect password. Check Table Editor -> portal_users for exact password.');
-}
-setState((prev) => ({ ...prev, activeUserId: match.id, role: match.role }));
-setIsSignedIn(true);
-showToast(`Signed in as ${match.name} (${match.role.toUpperCase()})`);
+
+      const pool = dbUsers || users;
+      const match = pool.find((u) => String(u.email || '').trim().toLowerCase() === emailInput);
+      if (!match) return setLoginError('Account not found. Please check your email address.');
+      const storedPass = String(match.password ?? '').trim();
+      const enteredPass = String(loginPass ?? '').trim();
+      if (storedPass && storedPass !== enteredPass) {
+        return setLoginError(
+          `Incorrect password for ${match.email} (saved length: ${storedPass.length}, entered: ${enteredPass.length}).`
+        );
+      }
+      setState((prev) => ({ ...prev, activeUserId: match.id, role: match.role }));
+      setIsSignedIn(true);
+      showToast(`Signed in as ${match.name} (${match.role.toUpperCase()})`);
     };
 
     return (
@@ -2908,7 +2911,7 @@ function ExpensesView({ banks, setBanks, fleet, ledger, setLedger, trips, setTri
         <button onClick={() => { downloadCSV('veltrix-financial-ledger.csv', ['Date', 'Time', 'TripID', 'Vehicle', 'PaidBy', 'Category', 'Type', 'Amount', 'Balance'], filtered.map((e) => [e.date, e.time || '', e.tripId, e.vehicle, e.paidBy, e.category, e.type, e.amount, e.runningBalance])); showToast('Ledger CSV exported'); }} className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold flex items-center gap-1.5 ${cardCls}`}><Download className="w-3.5 h-3.5" /> CSV</button>
       </div>
 
-      {/* Total Linked Bank Balance Card (Manage Banks & UPI button removed) */}
+      {/* Total Linked Bank Balance Card */}
       <section className={`rounded-xl border border-t-[3px] border-t-[#0B193C] p-3.5 space-y-2.5 ${cardCls}`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div><div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Total Linked Bank Balance</div><div className="font-display font-mono-num text-xl font-extrabold">{inr(totalBank)}</div></div>
