@@ -154,34 +154,12 @@ const INITIAL_USERS = [
   {
     id: 'U-ADMIN',
     name: 'Gautam Kumar',
-    email: 'admin@veltrixgroup.in',
-    password: 'admin',
-    role: 'admin',
-    phone: '+91 98261 00412',
-    designation: 'Managing Director',
-    avatarInitials: 'GK',
-    active: true
-  },
-  {
-    id: 'U-ADMIN-GMAIL',
-    name: 'Veltrix Admin',
     email: 'veltrixadmin@gmail.com',
     password: 'admin',
     role: 'admin',
-    phone: '+91 98261 00412',
-    designation: 'Administrator',
-    avatarInitials: 'VA',
-    active: true
-  },
-  {
-    id: 'U-STAFF',
-    name: 'Ramesh Munshi',
-    email: 'staff@veltrixgroup.in',
-    password: 'staff',
-    role: 'staff',
-    phone: '+91 94252 88104',
-    designation: 'Field Munshi',
-    avatarInitials: 'RM',
+    phone: '+91 6372373174',
+    designation: 'Managing Director',
+    avatarInitials: 'GK',
     active: true
   }
 ];
@@ -962,9 +940,9 @@ export default function App() {
   const totalNotifs = pendingTripsCount + docAlerts.length;
   const isAdmin = role === 'admin';
 
-  // Sign In state
-  const [loginEmail, setLoginEmail] = useState('admin@veltrixgroup.in');
-  const [loginPass, setLoginPass] = useState('admin');
+  // Sign In state (blank by default)
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPass, setLoginPass] = useState('');
   const [loginError, setLoginError] = useState('');
   const [showPass, setShowPass] = useState(false);
 
@@ -1022,10 +1000,34 @@ export default function App() {
   ].filter((a) => !cmdQuery.trim() || a.label.toLowerCase().includes(cmdQuery.toLowerCase()));
 
   if (!isSignedIn) {
-    const handleSignIn = (e) => {
+    const handleSignIn = async (e) => {
       e.preventDefault();
       setLoginError('');
-      const match = users.find((u) => u.email.toLowerCase() === loginEmail.trim().toLowerCase());
+      const emailInput = loginEmail.trim().toLowerCase();
+      let pool = users;
+
+      // Always fetch latest users from Supabase portal_users on sign-in
+      try {
+        if (supabase && import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_ANON_KEY) {
+          const { data, error } = await supabase.from('portal_users').select('*');
+          if (!error && Array.isArray(data) && data.length > 0) {
+            pool = data.map((u) => ({
+              id: u.id,
+              name: u.name,
+              email: u.email,
+              password: u.password,
+              role: u.role,
+              phone: u.phone || '',
+              designation: u.designation || '',
+              avatarInitials: u.avatar_initials || (u.name || 'VT').slice(0, 2).toUpperCase(),
+              active: u.active !== false
+            }));
+            setUsers(pool);
+          }
+        }
+      } catch {}
+
+      const match = pool.find((u) => u.email.toLowerCase() === emailInput);
       if (!match) return setLoginError('Account not found. Please check your email address.');
       if (match.password && match.password !== loginPass) return setLoginError('Incorrect password.');
       setState((prev) => ({ ...prev, activeUserId: match.id, role: match.role }));
@@ -1075,29 +1077,39 @@ export default function App() {
               <div className="text-[10px] font-bold tracking-[0.22em] text-[#059669]">GROUP OPERATIONS</div>
             </div>
             <h1 className="font-display text-2xl font-extrabold text-[#0B193C] tracking-tight">Sign In</h1>
-            <p className="text-xs text-slate-500 mt-1 mb-5">Authorized access for Admin and Staff / Munshi accounts.</p>
+            <p className="text-xs text-slate-500 mt-1 mb-5">Authorized access for Admin and Staff accounts.</p>
 
             {loginError && (
               <div className="mb-4 px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-xs font-semibold text-[#E11D48]">{loginError}</div>
             )}
 
-            <form onSubmit={handleSignIn} className="space-y-3.5">
-              <div className="grid grid-cols-2 gap-2">
-                <button type="button" onClick={() => { setLoginEmail('admin@veltrixgroup.in'); setLoginPass('admin'); setLoginError(''); }} className="py-2 px-2.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] text-[10px] font-bold uppercase text-[#0B193C] hover:border-[#0B193C]">Demo: Admin</button>
-                <button type="button" onClick={() => { setLoginEmail('staff@veltrixgroup.in'); setLoginPass('staff'); setLoginError(''); }} className="py-2 px-2.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] text-[10px] font-bold uppercase text-[#D97706] hover:border-[#D97706]">Demo: Staff / Munshi</button>
-              </div>
+            <form onSubmit={handleSignIn} className="space-y-3.5" autoComplete="off">
               <div>
                 <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Email Address</label>
                 <div className="relative">
                   <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-                  <input type="email" required value={loginEmail} onChange={(e) => setLoginEmail(e.target.value)} className="w-full pl-9 pr-3 py-2 text-sm font-medium border border-[#E2E8F0] rounded-lg focus:outline-none focus:border-[#0B193C] text-[#0B193C]" />
+                  <input
+                    type="email"
+                    required
+                    value={loginEmail}
+                    onChange={(e) => setLoginEmail(e.target.value)}
+                    placeholder="Enter your email address"
+                    className="w-full pl-9 pr-3 py-2 text-sm font-medium border border-[#E2E8F0] rounded-lg focus:outline-none focus:border-[#0B193C] text-[#0B193C]"
+                  />
                 </div>
               </div>
               <div>
                 <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Password</label>
                 <div className="relative">
                   <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-                  <input type={showPass ? 'text' : 'password'} required value={loginPass} onChange={(e) => setLoginPass(e.target.value)} className="w-full pl-9 pr-10 py-2 text-sm font-medium border border-[#E2E8F0] rounded-lg focus:outline-none focus:border-[#0B193C] text-[#0B193C]" />
+                  <input
+                    type={showPass ? 'text' : 'password'}
+                    required
+                    value={loginPass}
+                    onChange={(e) => setLoginPass(e.target.value)}
+                    placeholder="Enter your password"
+                    className="w-full pl-9 pr-10 py-2 text-sm font-medium border border-[#E2E8F0] rounded-lg focus:outline-none focus:border-[#0B193C] text-[#0B193C]"
+                  />
                   <button type="button" onClick={() => setShowPass(!showPass)} className="absolute right-3 top-2.5 text-slate-400 hover:text-[#0B193C]">{showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}</button>
                 </div>
               </div>
